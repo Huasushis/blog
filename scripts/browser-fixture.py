@@ -1,0 +1,44 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3"]
+# ///
+"""Disposable Markdown fixture; only generated in the remote QA build."""
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+if os.environ.get("GITHUB_ACTIONS") != "true":
+    raise SystemExit("Only run in the remote browser review workflow.")
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+from publishing import build_markdown
+
+with tempfile.TemporaryDirectory(prefix="browser-markdown-") as folder:
+    os.chdir(folder)
+    source = Path("content/BrowserCheck/index.md")
+    source.parent.mkdir(parents=True)
+    source.write_text("""---
+title: Markdown 排版验收（仅 CI）
+---
+## 公式与旁注
+这里检查公式 $e^{i\\pi}+1=0$ 和第一条旁注。[^first]
+
+第二次引用同一条旁注，不应创建重复编号。[^first] 另一条旁注检查较长的内容。[^second]
+
+## 表格
+| 名称 | 内容 | 备注 | 边界条件 |
+| --- | --- | --- | --- |
+| Markdown | 公式、表格、重复脚注 | 侧注与正文分开排版 | 窄屏表格在自身区域内横向滚动 |
+| Typst | 保留原文排版能力 | 与 Markdown 使用同一阅读样式 | 页面本身不横向溢出 |
+
+## 段落
+这一页只用于远端验收，不出现在文章目录、搜索或正式部署中。
+
+## 再次引用
+脚注保持同一个目标。[^second]
+
+[^first]: 第一条旁注，用于检查引用和弹窗。
+[^second]: 这是一条更长的旁注。它与第一条旁注不应相互遮盖；在手机上点击引用后，应完整出现在可关闭的弹窗中。
+""", encoding="utf-8")
+    build_markdown(root / "_site")
