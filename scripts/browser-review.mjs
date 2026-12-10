@@ -54,6 +54,16 @@ async function review(label, viewport) {
     await screenshot(page, `blog-archive-${label}`)
     await noPageOverflow(page)
     result.checks.push("categories and archived article images")
+    await visit("/Archive/high-school/2024/" + encodeURIComponent("2024年1月8日模拟赛") + "/")
+    const pdfFrames = await page.locator(".article-content iframe, .main-content-body iframe").evaluateAll((frames) => frames.map((frame) => ({ src: frame.getAttribute("src"), loading: frame.loading, title: frame.title })))
+    assert.equal(pdfFrames.length, 2, "Both original PDF embeds must remain accessible")
+    for (const frame of pdfFrames) {
+      assert(frame.src.startsWith("/Archive/high-school/pdf/") && frame.loading === "lazy" && frame.title)
+      const pdf = await page.request.get(site.origin + frame.src)
+      assert(pdf.ok() && (await pdf.body()).subarray(0, 5).toString() === "%PDF-", frame.src)
+    }
+    await noPageOverflow(page)
+    result.checks.push("both original archived PDF embeds retain valid local PDF attachments")
     await visit(article)
     assert.equal(await page.locator("table").count(), await page.locator(".table-scroll table").count())
     assert(await page.locator(".table-scroll").count() > 0)

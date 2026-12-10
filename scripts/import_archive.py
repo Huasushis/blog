@@ -29,8 +29,11 @@ for page in pages:
     date=published["content"] if published else "2024-01-01"
     cover_tag=soup.select_one('meta[property="og:image"]')
     cover=cover_tag.get("content","") if cover_tag else ""
-    for tag in body.select("script,iframe"):
+    for tag in body.select("script"):
         tag.decompose()
+    for frame in body.select("iframe"):
+        frame["loading"]="lazy"
+        frame["title"]=frame.get("title") or title+" · 嵌入内容"
     # These two coefficient expressions were parsed as Markdown links in the old site.
     for link in body.select('a[href="F%5E2"], a[href="1+x+x%5E2+%5Ccdots+x%5Em"]'):
         notation=soup.new_tag("code")
