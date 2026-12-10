@@ -102,6 +102,6 @@ def render_homepage(site, read_metadata):
     # Keep Typst's canonical URL, feed and social metadata; use the homepage's styles.
     head = re.sub(r'<link\b(?=[^>]*\brel="stylesheet")[^>]*>|<script\b[^>]*>.*?</script>',
                   "", head, flags=re.DOTALL)
-    page = head + '<link rel="stylesheet" href="/assets/home.css"></head><body>' + body + '</body></html>'
+    page = head + '<link rel="stylesheet" href="/assets/home.css"><link rel="stylesheet" href="/assets/controls.css"></head><body>' + body + '</body></html>'
     if page != original:
         destination.write_text(page, encoding="utf-8")

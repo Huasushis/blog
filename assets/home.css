@@ -102,7 +102,7 @@ nav {
     display: flex;
     gap: 24px;
     align-items: center;
-    font-size: 13px;
+    font-size: 16px;
 }
 
 nav a:first-child {
@@ -343,6 +343,7 @@ dialog li small {
     nav {
         gap: 19px;
         flex-wrap: wrap;
+        font-size: 14px;
     }
     .verse {
         font-size: 14px;

@@ -1,0 +1,45 @@
+/* Shared controls. Font Awesome Free 7.3.1 icons are served from ./icons/. */
+:root { --control-font:"Microsoft YaHei","PingFang SC",sans-serif; }
+.ui-icon { display:inline-block; flex:none; width:16px; height:16px; background:currentColor; mask:var(--icon) center/contain no-repeat; }
+.ui-icon-close { --icon:url("/assets/icons/xmark.svg"); }
+.ui-icon-search { --icon:url("/assets/icons/magnifying-glass.svg"); }
+button.ui-close,button.ui-clear { appearance:none; display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:44px; min-width:44px; padding:0 10px; margin:0; border:0; border-radius:3px; background:transparent; color:#182d3a; font:14px/1.4 var(--control-font); cursor:pointer; }
+button.ui-close:hover,button.ui-clear:hover { background:#182d3a0b; text-decoration:none; }
+button.ui-close:focus-visible,button.ui-clear:focus-visible { outline:2px solid #164e70; outline-offset:2px; }
+.ui-query { position:relative; display:block; }
+.ui-query input { box-sizing:border-box; width:100%; padding:12px 48px 12px 14px; border:1px solid #b8c3c2; border-radius:3px; background:#fffefb; color:#182d3a; font:16px/1.6 var(--control-font); appearance:none; }
+.ui-query input:focus { outline:2px solid #164e70; outline-offset:2px; }
+.ui-query .ui-clear { position:absolute; right:3px; top:50%; transform:translateY(-50%); color:#506270; }
+.ui-query input::-webkit-search-cancel-button { appearance:none; }
+.reading-page .ui-query { display:inline-block; width:calc(100% - 112px); margin:12px 12px 0 0; vertical-align:middle; }
+.reading-page .ui-query input { width:100%; max-width:100%; padding-right:48px; font-size:18px; }
+.reading-page label[for="query"] { display:block; font:14px/1.6 var(--control-font); color:#506270; }
+.reading-page #scope { appearance:none; box-sizing:border-box; width:100px; max-width:100%; padding:12px 26px 12px 12px; margin-top:12px; border:1px solid #b8c3c2; border-radius:3px; background:#fffefb url("/assets/icons/chevron-down.svg") no-repeat right 10px center/10px 10px; color:#182d3a; font:14px/1.8 var(--control-font); vertical-align:middle; }
+.reading-page #scope:focus-visible { outline:2px solid #164e70; outline-offset:2px; }
+.reading-nav nav,.reading-layout .site-nav { align-items:center; font:16px/1.6 var(--control-font); }
+.reading-layout .site-nav a { font:inherit; }
+.reading-nav nav a,.reading-layout .site-nav a { text-decoration:none; padding:6px 0; }
+.reading-nav nav a:hover,.reading-layout .site-nav a:hover { text-decoration:underline; text-underline-offset:5px; }
+.reading-tools { align-items:flex-start; gap:24px; padding:0 0 14px; border-bottom:1px solid #bdc7c5; }
+.reading-tools > a,.reading-tools summary { font:14px/1.7 var(--control-font); cursor:pointer; text-decoration:none; }
+.reading-tools > a { display:flex; align-items:center; gap:8px; }
+dialog.note-dialog { padding:0; border:1px solid #b8c3c2; box-shadow:0 16px 56px #182d3a24; width:min(620px,calc(100vw - 36px)); max-height:78dvh; }
+.note-dialog::backdrop { background:#182d3a40; }
+.note-dialog .dialog-head { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 22px; border-bottom:1px solid #b8c3c2; background:#fbfaf6; z-index:1; }
+.note-dialog .dialog-head h2 { margin:0; font:500 21px/1.5 "Noto Serif SC",SimSun,serif; letter-spacing:.06em; }
+.note-dialog .ui-close { float:none; margin-right:-8px; }
+.note-content { padding:20px 26px 28px; font-size:16px; line-height:1.85; }
+.note-content p { font:inherit; }
+#search-results { list-style:none; margin:0; padding:0; }
+#search-results li { border-top:1px solid #bdc7c5; padding:18px 0; }
+#search-results a { font-size:20px; text-decoration:none; }
+#search-results a:hover { text-decoration:underline; }
+#search-results p,#search-status { color:#506270; font:13px/1.7 var(--control-font); }
+#search-results p { margin:6px 0 0; }
+@media(max-width:600px) {
+ .reading-nav nav,.reading-layout .site-nav { font-size:14px; gap:16px; }
+ .note-dialog .dialog-head { padding:10px 18px; }
+ .note-content { padding:18px 22px 24px; font-size:15px; }
+ .reading-page .ui-query input { font-size:16px; }
+ #search-results a { font-size:18px; }
+}

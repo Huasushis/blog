@@ -25,4 +25,9 @@ for (const button of document.querySelectorAll("[data-library]")) {
     });
 }
 searchField.addEventListener("input", filterEntries);
+libraryDialog.querySelector(".ui-clear").addEventListener("click", () => {
+    searchField.value = "";
+    filterEntries();
+    searchField.focus();
+});
 libraryDialog.querySelector("#close").addEventListener("click", () => libraryDialog.close());

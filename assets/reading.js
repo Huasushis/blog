@@ -7,9 +7,16 @@
   dialog.className = "note-dialog";
   dialog.setAttribute("aria-label", "脚注与图片预览");
   const close = document.createElement("button");
-  close.textContent = "关闭";
+  close.className = "ui-close";
+  close.innerHTML = '关闭<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
+  const dialogHead = document.createElement("div");
+  dialogHead.className = "dialog-head";
+  const noteTitle = document.createElement("h2");
+  noteTitle.textContent = "脚注";
+  dialogHead.append(noteTitle, close);
   const noteContent = document.createElement("div");
-  dialog.append(close, noteContent);
+  noteContent.className = "note-content";
+  dialog.append(dialogHead, noteContent);
   document.body.append(dialog);
   close.addEventListener("click", () => dialog.close());
   for (const reference of article.querySelectorAll(".footnote-ref-link")) {
@@ -22,6 +29,7 @@
     }
     reference.addEventListener("click", event => {
       event.preventDefault();
+      noteTitle.textContent = "脚注 " + reference.textContent.replace(/[\[\]]/g, "").split(":")[0];
       noteContent.replaceChildren(...Array.from(note.childNodes).map(n => n.cloneNode(true)));
       for (const element of noteContent.querySelectorAll("[id]")) element.removeAttribute("id");
       dialog.showModal();
@@ -67,7 +75,7 @@
     });
     toc.append(label,list);
     const search = document.createElement("a");
-    search.href="/Search/"; search.textContent="搜索";
+    search.href="/Search/"; search.innerHTML='<span class="ui-icon ui-icon-search" aria-hidden="true"></span>搜索';
     tools.append(toc,search);
     article.prepend(tools);
     toc.addEventListener("toggle",placeNotes);
@@ -78,6 +86,7 @@
   for (const image of article.querySelectorAll("img")) {
     image.addEventListener("load", placeNotes);
     image.addEventListener("click", () => {
+      noteTitle.textContent = "图片";
       const full = image.cloneNode();
       full.style.cssText="width:100%;height:auto";
       noteContent.replaceChildren(full);
@@ -86,6 +95,18 @@
   }
   const query = document.querySelector("#query");
   if (query) {
+    query.type = "text";
+    query.setAttribute("role", "searchbox");
+    const wrapper = document.createElement("span");
+    wrapper.className = "ui-query";
+    query.before(wrapper);
+    wrapper.append(query);
+    const clear = document.createElement("button");
+    clear.className = "ui-clear";
+    clear.setAttribute("aria-label", "清除搜索");
+    clear.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
+    clear.addEventListener("click", () => { query.value=""; query.dispatchEvent(new Event("input")); query.focus(); });
+    wrapper.append(clear);
     const status=document.querySelector("#search-status"),list=document.querySelector("#search-results");
     const scope=document.querySelector("#scope");
     let catalog=[];

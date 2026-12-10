@@ -92,6 +92,7 @@ def document(title, body, description="", path="/"):
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <meta name="description" content="{description}"><link rel="canonical" href="https://huasushis.net{path}">
 <link rel="stylesheet" href="/assets/reading.css">
+<link rel="stylesheet" href="/assets/controls.css">
 <link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <script defer src="/assets/reading.js"></script></head><body>
 <header class="reading-nav"><a href="/">新子文鉴</a><nav><a href="/Blog/">文章</a>
@@ -197,6 +198,8 @@ def finalize(site):
             if not soup.select('link[href="/assets/reading.css"]'):
                 soup.head.append(soup.new_tag("link", rel="stylesheet", href="/assets/reading.css"))
                 soup.head.append(soup.new_tag("script", src="/assets/reading.js", defer=""))
+            if not soup.select('link[href="/assets/controls.css"]'):
+                soup.head.append(soup.new_tag("link", rel="stylesheet", href="/assets/controls.css"))
             body = soup.select_one("article") or soup.select_one("main")
             if soup.select_one("article"):
                 soup.body["class"] = ["reading-layout"]
