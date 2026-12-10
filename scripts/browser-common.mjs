@@ -94,3 +94,29 @@ export async function idle(instance, milliseconds = 8000) {
   return { elapsedMs: elapsed, scriptMsPerSecond: (after.scriptSeconds - before.scriptSeconds) * 1_000_000 / elapsed,
     taskMsPerSecond: (after.taskSeconds - before.taskSeconds) * 1_000_000 / elapsed, before, after }
 }
+
+// Functional CDN check only; do not enable routing during memory comparisons.
+export async function isolateReadingResources(page, origin) {
+  const external = [], failed = [], loaded = new Set()
+  const coreTypes = new Set(["script", "stylesheet", "font"])
+  await page.route("**/*", async (route) => {
+    const request = route.request(), url = new URL(request.url())
+    if (coreTypes.has(request.resourceType()) && url.origin !== origin &&
+        ["http:", "https:"].includes(url.protocol) && url.hostname !== "plausible.io") {
+      external.push(request.url())
+      await route.abort()
+    } else await route.continue()
+  })
+  page.on("response", (response) => {
+    const request = response.request()
+    if (!coreTypes.has(request.resourceType()) || !response.url().startsWith(origin + "/")) return
+    if (response.status() >= 400) failed.push({ url: response.url(), status: response.status() })
+    else loaded.add(new URL(response.url()).pathname)
+  })
+  return async () => {
+    assert.deepEqual(external, [], "Reading depends on an external script, stylesheet or font")
+    assert.deepEqual(failed, [], "A same-origin reading resource failed")
+    return { external, failed, loaded: [...loaded], fontFaces: await page.evaluate(() =>
+      [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family)) }
+  }
+}

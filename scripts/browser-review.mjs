@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save } from "./browser-common.mjs"
+import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
 
 const report = { started: new Date().toISOString(), commit: process.env.GITHUB_SHA, groups: [] }
 const site = await startSite("_site")
@@ -11,6 +11,7 @@ async function review(label, viewport) {
   try {
     instance = await openBrowser(viewport)
     const { page } = instance
+    const checkResources = await isolateReadingResources(page, site.origin)
     result.chromium = instance.browser.version()
     const visit = async (path) => { await page.goto(site.origin + path); await ready(page); await pause(200) }
     await visit("/")
@@ -98,6 +99,10 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     await page.locator(".note-dialog button").click()
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
+    result.resources = await checkResources()
+    assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))
+    assert(result.resources.loaded.includes("/assets/vendor/tufte/tufte.min.css"))
+    result.checks.push("same-origin styles, fonts, icons and math with external reading resources blocked")
     assert.deepEqual(instance.errors, [])
     result.passed = true
   } catch (error) {

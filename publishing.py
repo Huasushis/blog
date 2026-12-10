@@ -144,7 +144,7 @@ def build_markdown(site):
         if marginal_notes:
             page = page.replace('class="reading-page"', 'class="reading-page has-sidenotes"')
         if math:
-            page = page.replace("</head>", '<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script></head>')
+            page = page.replace("</head>", '<script defer src="/assets/vendor/mathjax/es5/tex-svg.js"></script></head>')
         destination.write_text(page, encoding="utf-8")
 
 
