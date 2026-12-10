@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 from datetime import date, datetime, timezone
 from html import escape
 from pathlib import Path
@@ -44,6 +45,36 @@ def visible(path):
     if data.get("draft", False) and not PREVIEW:
         return False
     return True
+
+
+def asset_visible(path):
+    """An article's publication setting applies to all nested attachments."""
+    root = Path("content").resolve()
+    for parent in path.resolve().parents:
+        if parent != root and root not in parent.parents:
+            break
+        for name in ("index.md", "index.typ"):
+            source = parent / name
+            if source.exists() and not visible(source):
+                return False
+    return True
+
+
+def prune_unpublished(site):
+    """Remove stale preview output when switching to a production build."""
+    root = site.resolve()
+    for source in Path("content").rglob("*"):
+        if source.suffix not in {".typ", ".md"} or visible(source):
+            continue
+        target = site / source.relative_to("content").with_suffix(".html")
+        if source.stem == "index" and target.parent.resolve() != root:
+            directory = target.parent.resolve()
+            directory.relative_to(root)  # Only generated files inside this build.
+            if directory.exists():
+                shutil.rmtree(directory)
+        else:
+            for extension in (".html", ".pdf"):
+                target.with_suffix(extension).unlink(missing_ok=True)
 
 
 def stamp(value):
@@ -109,6 +140,7 @@ def build_markdown(site):
 
 
 def finalize(site):
+    prune_unpublished(site)
     build_markdown(site)
     posts = []
     for section in ("Blog", "Muse"):

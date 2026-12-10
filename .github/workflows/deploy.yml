@@ -27,6 +27,8 @@ jobs:
         env:
           SITE_PREVIEW: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
         run: uv run build.py build -f
+      - name: Verify Markdown and draft isolation
+        run: uv run scripts/check_markdown.py
       - uses: actions/upload-artifact@v4
         with:
           name: site

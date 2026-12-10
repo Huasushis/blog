@@ -667,9 +667,7 @@ def copy_content_assets(force: bool = False) -> bool:
             relative_path = item.relative_to(CONTENT_DIR)
             if any(part.startswith("_") for part in relative_path.parts):
                 continue
-            article_source = next((p for p in (item.parent / "index.typ", item.parent / "index.md",
-                                   item.parent.parent / "index.typ", item.parent.parent / "index.md") if p.exists()), None)
-            if article_source and not publishing.visible(article_source):
+            if not publishing.asset_visible(item):
                 continue
 
             # 计算目标路径
