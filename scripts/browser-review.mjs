@@ -18,7 +18,7 @@ async function review(label, viewport) {
     await screenshot(page, `blog-home-${label}`)
     await noPageOverflow(page)
     assert.equal(await page.locator(".plate").isVisible(), label === "desktop")
-    assert.equal(await page.locator(".plate a").getAttribute("href"), "/Archive/2024-provincial-selection/")
+    assert.equal(await page.locator(".plate > a").getAttribute("href"), "/Archive/2024-provincial-selection/")
     if (label === "desktop") {
       const image = await page.locator(".plate img").evaluate((img) => ({ w: img.clientWidth, h: img.clientHeight, nw: img.naturalWidth, nh: img.naturalHeight }))
       assert(image.nw > 0 && Math.abs(image.w / image.h - image.nw / image.nh) < 0.02)
