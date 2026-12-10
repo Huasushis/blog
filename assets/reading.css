@@ -59,7 +59,7 @@ body.reading-layout, body:has(.reading-page) {
 .reading-tools { display: flex; gap: 20px; flex-wrap: wrap; font: .85rem/1.6 sans-serif; margin-bottom: 20px; }
 .reading-tools details { max-width: 100%; }
 .reading-tools ol { max-height: 60vh; overflow: auto; }
-dialog.note-dialog { width: min(620px,90vw); max-height: 75vh; overflow: auto; padding: 22px; border: 1px solid var(--reading-line); background: var(--reading-bg); color: var(--reading-ink); }
+dialog.note-dialog { box-sizing: border-box; width: min(620px,90vw); max-height: 75vh; overflow: auto; padding: 22px; border: 1px solid var(--reading-line); background: var(--reading-bg); color: var(--reading-ink); }
 dialog::backdrop { background: #182d3a70; }
 .note-dialog button { float: right; font: inherit; }
 .note-dialog a { color: #164e70; }
