@@ -42,7 +42,7 @@ body.reading-layout, body:has(.reading-page) {
 .table-scroll { overflow-x: auto; max-width: 100%; margin: 1.5rem 0; }
 .table-scroll:focus-visible { outline: 2px solid #164e70; }
 .table-scroll table { min-width: 100%; }
-.table-scroll tr:first-child { background: #e8edeb; font-weight: 600; }
+.table-scroll thead tr, .table-scroll table:not(:has(thead)) tr:first-child { background: #e8edeb; font-weight: 600; }
 .reading-layout .marginnote, .reading-page .marginnote {
   display: none; float: none; margin: 0; width: 220px; color: var(--reading-muted);
   font-size: .78rem; line-height: 1.7; overflow-wrap: anywhere;

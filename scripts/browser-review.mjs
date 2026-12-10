@@ -71,6 +71,7 @@ async function review(label, viewport) {
     result.checks.push("Typst tables, sidenotes, footnote dialog")
     await visit("/BrowserCheck/")
     assert.equal(await page.locator(".marginnote").count(), 2)
+    assert.notEqual(await page.locator("tbody tr").first().evaluate((row) => getComputedStyle(row).fontWeight), "600")
     const duplicateIDs = await page.evaluate(() => { const ids = [...document.querySelectorAll("[id]")].map((e) => e.id); return ids.filter((id, i) => ids.indexOf(id) !== i) })
     assert.deepEqual(duplicateIDs, [])
     await page.locator("mjx-container").first().waitFor()
