@@ -1,0 +1,47 @@
+<main id="sheet">
+  <div class="wrap">
+    <header>
+      <a class="name" href="/"><img src="/assets/home-mark.png" alt=""><strong>新子文鉴</strong><small>Huasushis</small></a>
+      <nav aria-label="主导航">
+        <a href="/Blog/">文章</a><a href="/Muse/">Muse</a>
+        <button data-library="archive">高中归档</button><a href="/About/">About</a><button data-library="search">搜索</button>
+      </nav>
+    </header>
+    <p class="verse">秋荷一滴露，清夜坠玄天。</p>
+    <section class="feature">
+      <figure class="plate">
+        <a href="$memoir"><img src="/assets/lighthouse.webp" width="1280" height="745" alt="阅读《2024 省选游记：穿越迷雾》"></a>
+        <figcaption class="caption">高中归档　/　<a href="$memoir">《2024 省选游记：穿越迷雾》原封面</a></figcaption>
+      </figure>
+      <div class="recent">
+        <div class="kicker">最近文章</div>
+        $lead
+      </div>
+    </section>
+    <div class="secondary">
+      <section>
+        <h2><a href="/Muse/">缪斯 <i lang="en">Muse</i></a></h2>
+        <p>这里是我的一些奇思妙想，灵感和随笔。</p>
+        $muse
+      </section>
+      <section class="archive">
+        <div class="archive-inner">
+          <a class="thumb" href="$memoir"><img src="/assets/lighthouse.webp" width="1280" height="745" alt="阅读《2024 省选游记：穿越迷雾》"></a>
+          <div>
+            <h2><button data-library="archive">高中归档</button></h2>
+            <div class="years">2023 — 2024</div><p>游记、题解和当时的日常。</p>
+            <button class="jump" data-library="archive">翻看 $count 篇旧文　→</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer class="foot"><span>© Huasushis</span><span>建于乙巳年岁除</span></footer>
+  </div>
+</main>
+<dialog aria-labelledby="panel-title">
+  <div class="dialog-head"><h2 id="panel-title">搜索</h2><button id="close">关闭</button></div>
+  <input type="search" aria-label="按标题搜索" placeholder="按标题查找…">
+  <ul id="hits">$items</ul>
+  <p id="empty" hidden>没有找到匹配的标题。</p>
+</dialog>
+<script src="/assets/home.js"></script>

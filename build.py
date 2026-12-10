@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run
 # /// script
 # requires-python = ">=3.10"
+# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3"]
 # ///
 
 """
@@ -46,6 +47,8 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
+from homepage import render_homepage
+import publishing
 
 # ============================================================================
 # 配置
@@ -401,7 +404,7 @@ def find_typ_files() -> list[Path]:
     for typ_file in CONTENT_DIR.rglob("*.typ"):
         # 检查路径中是否有以下划线开头的目录
         parts = typ_file.relative_to(CONTENT_DIR).parts
-        if not any(part.startswith("_") for part in parts):
+        if not any(part.startswith("_") for part in parts) and publishing.visible(typ_file):
             typ_files.append(typ_file)
     return typ_files
 
@@ -565,6 +568,9 @@ def build_html(force: bool = False) -> bool:
         build_html_args,
     )
 
+    if not stats.has_failures:
+        publishing.finalize(SITE_DIR)
+        render_homepage(SITE_DIR, extract_post_metadata)
     print(f"✅ HTML 构建完成。{stats.format_summary()}")
     return not stats.has_failures
 
@@ -654,12 +660,16 @@ def copy_content_assets(force: bool = False) -> bool:
 
         for item in CONTENT_DIR.rglob("*"):
             # 跳过目录和 .typ 文件
-            if item.is_dir() or item.suffix == ".typ":
+            if item.is_dir() or item.suffix in {".typ", ".md", ".yaml", ".yml"}:
                 continue
 
             # 跳过以下划线开头的路径
             relative_path = item.relative_to(CONTENT_DIR)
             if any(part.startswith("_") for part in relative_path.parts):
+                continue
+            article_source = next((p for p in (item.parent / "index.typ", item.parent / "index.md",
+                                   item.parent.parent / "index.typ", item.parent.parent / "index.md") if p.exists()), None)
+            if article_source and not publishing.visible(article_source):
                 continue
 
             # 计算目标路径
