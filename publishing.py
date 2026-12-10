@@ -113,17 +113,21 @@ def build_markdown(site):
         title = str(data.get("title", source.parent.name))
         body = f'<h1>{escape(title)}</h1>' + MARKDOWN.render(text)
         soup = BeautifulSoup(body, "html.parser")
-        # Convert Markdown footnotes into the same inline note structure as Typst.
+        # Keep notes outside paragraphs and tables, with one note per identifier.
+        marginal_notes = {}
         for ref in soup.select(".footnote-ref a"):
-            note = soup.select_one(ref["href"])
-            if not note:
-                continue
-            for back in note.select(".footnote-backref"):
-                back.decompose()
-            span = soup.new_tag("span", attrs={"class": "marginnote", "id": note["id"]})
-            span.extend(list(note.contents))
+            note_id = ref["href"][1:]
+            if note_id not in marginal_notes:
+                note = soup.find(id=note_id)
+                if not note:
+                    continue
+                for back in note.select(".footnote-backref"):
+                    back.decompose()
+                aside = soup.new_tag("aside", attrs={"class": "marginnote", "id": note_id, "role": "note"})
+                aside.extend(list(note.contents))
+                marginal_notes[note_id] = aside
             ref["class"] = ["footnote-ref-link"]
-            ref.parent.insert_after(span)
+            ref["aria-controls"] = note_id
         for notes in soup.select("section.footnotes, hr.footnotes-sep"):
             notes.decompose()
         math = soup.select(".math")
@@ -132,8 +136,12 @@ def build_markdown(site):
             equation.string = ("\\[" if block else "\\(") + equation.get_text() + ("\\]" if block else "\\)")
         destination = site / relative.with_suffix(".html")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        page = document(title, str(soup), str(data.get("description", "")),
+        body = '<section class="reading-content">' + str(soup) + '</section>'
+        body += ''.join(str(note) for note in marginal_notes.values())
+        page = document(title, body, str(data.get("description", "")),
                         "/" + quote(relative.parent.as_posix()) + "/")
+        if marginal_notes:
+            page = page.replace('class="reading-page"', 'class="reading-page has-sidenotes"')
         if math:
             page = page.replace("</head>", '<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script></head>')
         destination.write_text(page, encoding="utf-8")

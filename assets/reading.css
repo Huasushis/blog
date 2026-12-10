@@ -67,9 +67,10 @@ dialog::backdrop { background: #182d3a70; }
 .reading-layout .site-header a { color: #164e70; }
 .draft-banner { padding: 10px; background: #ffe3a3; }
 @media (min-width:1200px) {
-  .reading-layout article { min-height: var(--notes-height,0px); }
-  .reading-layout article > section { max-width: calc(100% - 270px); }
-  .reading-layout .marginnote { display: block; position: absolute; right: 0; top: var(--note-top,0); }
+  .reading-layout article, .reading-page.has-sidenotes { min-height: var(--notes-height,0px); }
+  .reading-page.has-sidenotes { max-width: none; }
+  .reading-layout article > section, .reading-page.has-sidenotes > .reading-content { max-width: calc(100% - 270px); }
+  .reading-layout .marginnote, .reading-page.has-sidenotes > .marginnote { display: block; position: absolute; right: 0; top: var(--note-top,0); }
 }
 @media (max-width:600px) {
   body.reading-layout, body:has(.reading-page) { padding: 0 20px; font-size: 16px; }

@@ -2,8 +2,10 @@
   const article = document.querySelector("article, .reading-page");
   if (!article) return;
   const notes = [];
+  const seenNotes = new Set();
   const dialog = document.createElement("dialog");
   dialog.className = "note-dialog";
+  dialog.setAttribute("aria-label", "脚注与图片预览");
   const close = document.createElement("button");
   close.textContent = "关闭";
   const noteContent = document.createElement("div");
@@ -13,8 +15,11 @@
   for (const reference of article.querySelectorAll(".footnote-ref-link")) {
     const note = document.getElementById(reference.hash.slice(1));
     if (!note?.classList.contains("marginnote")) continue;
-    article.append(note);
-    notes.push({reference, note});
+    if (!seenNotes.has(note)) {
+      article.append(note);
+      notes.push({reference, note});
+      seenNotes.add(note);
+    }
     reference.addEventListener("click", event => {
       event.preventDefault();
       noteContent.replaceChildren(...Array.from(note.childNodes).map(n => n.cloneNode(true)));

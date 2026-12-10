@@ -37,6 +37,8 @@ tags: [代数]
 
 正文与脚注[^note]。
 
+再次引用同一个脚注[^note]，不应产生重复的侧注。
+
 | A | B |
 |---|---|
 | 1 | 2 |
@@ -60,6 +62,9 @@ $$
     soup=BeautifulSoup(output.read_text(encoding="utf-8"),"html.parser")
     assert soup.select_one("table")
     assert soup.select_one(".marginnote").get_text().strip()=="Footnote text."
+    assert len(soup.select(".footnote-ref-link")) == 2
+    assert len(soup.select(".marginnote")) == 1
+    assert not soup.select("p .marginnote, td .marginnote")
     assert soup.select_one(".math").get_text().startswith("\\(")
     assert soup.select_one(".draft-banner")
     assert "Markdown verification fixture" in (root/"_site/index.html").read_text(encoding="utf-8")

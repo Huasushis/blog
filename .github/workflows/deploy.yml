@@ -42,8 +42,8 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy ./_site --project-name=myblog --branch=${{ github.ref_name }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-      - name: Show preview URL
+      - name: Show article preview links
         if: steps.deploy.outputs.deployment-url != ''
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.deployment-url }}
-        run: echo "Preview · $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+        run: python scripts/preview_links.py
