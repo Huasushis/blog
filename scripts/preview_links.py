@@ -27,5 +27,5 @@ summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a", encoding="utf-8") as output:
         output.write("\n".join(lines))
-else:
-    print("\n".join(lines))
+# Also expose the same public links through the job-log API used by GitHub connectors.
+print("\n".join(lines))
