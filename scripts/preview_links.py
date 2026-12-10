@@ -12,8 +12,8 @@ event = json.loads(Path(event_file).read_text(encoding="utf-8")) if event_file e
 before = event.get("before", "")
 changed = []
 if before and before.strip("0"):
-    result = subprocess.run(["git", "diff", "--name-only", before, "HEAD"], capture_output=True, text=True, check=True)
-    changed = result.stdout.splitlines()
+    result = subprocess.run(["git", "diff", "--name-only", "-z", before, "HEAD"], capture_output=True, text=True, encoding="utf-8", check=True)
+    changed = [path for path in result.stdout.split("\0") if path]
 selected = [p for p in posts if any(path.startswith("content" + unquote(p["url"])) for path in changed)]
 if not selected:
     selected = [p for p in posts if p.get("draft")] or posts
