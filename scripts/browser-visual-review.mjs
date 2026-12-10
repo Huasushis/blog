@@ -15,8 +15,7 @@ try {
           await page.addStyleTag({ content:css })
           await page.evaluate((proposal) => {
             document.body.dataset.proposal = proposal
-            const old = document.querySelector(".site-header, .reading-nav")
-            if (old) old.remove()
+            document.querySelectorAll(".site-header, .reading-nav").forEach((header) => header.remove())
             const header = document.createElement("header")
             header.className = "proposal-header"
             header.innerHTML = '<a class="proposal-brand" href="/"><img src="/assets/home-mark.png" alt="">新子文鉴</a><nav><a href="/Blog/">文章</a><a href="/Muse/">Muse</a><a href="/Archive/">高中归档</a><a href="/About/">About</a><a href="/Search/">搜索</a></nav>'
@@ -38,6 +37,7 @@ try {
             window.dispatchEvent(new Event("resize"))
           }, proposal)
           await ready(page)
+          await page.evaluate(() => window.dispatchEvent(new Event("resize")))
           await pause(400)
         }
         await page.goto(site.origin + "/Blog/2026-08-24computewaves/")
