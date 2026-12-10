@@ -20,6 +20,21 @@ try {
             header.className = "proposal-header"
             header.innerHTML = '<a class="proposal-brand" href="/"><img src="/assets/home-mark.png" alt="">新子文鉴</a><nav><a href="/Blog/">文章</a><a href="/Muse/">Muse</a><a href="/Archive/">高中归档</a><a href="/About/">About</a><a href="/Search/">搜索</a></nav>'
             document.body.prepend(header)
+            const query = document.querySelector("#query")
+            if (query) {
+              query.type = "text"
+              query.setAttribute("role", "searchbox")
+              const wrapper = document.createElement("span")
+              wrapper.className = "proposal-query"
+              query.before(wrapper)
+              wrapper.append(query)
+              const clear = document.createElement("button")
+              clear.className = "proposal-clear"
+              clear.setAttribute("aria-label", "清除搜索")
+              clear.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg>'
+              clear.addEventListener("click", () => { query.value = ""; query.dispatchEvent(new Event("input")); query.focus() })
+              wrapper.append(clear)
+            }
             const dialog = document.querySelector(".note-dialog")
             if (dialog) {
               const button = dialog.querySelector("button")
