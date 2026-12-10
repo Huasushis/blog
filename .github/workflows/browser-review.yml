@@ -2,7 +2,7 @@ name: Remote browser review
 on:
   push:
     branches: [codex/site-renovation]
-    paths: ['scripts/browser-*', '.github/workflows/browser-review.yml', 'assets/**', 'homepage/**', 'publishing.py', 'tufted-lib/**']
+    paths: ['scripts/browser-*', 'scripts/visual-proposals.css', '.github/workflows/browser-review.yml', 'assets/**', 'homepage/**', 'publishing.py', 'tufted-lib/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,6 +42,11 @@ jobs:
         env:
           BROWSER_TOOLS: ${{ runner.temp }}/browser-tools
         run: node scripts/browser-review.mjs
+      - name: Render visual proposals without changing deployed pages
+        timeout-minutes: 5
+        env:
+          BROWSER_TOOLS: ${{ runner.temp }}/browser-tools
+        run: node scripts/browser-visual-review.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

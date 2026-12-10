@@ -1,0 +1,68 @@
+/* Review-only proposals. Never copied into the deployed site. */
+:root { --ui-ink:#182d3a; --ui-paper:#fbfaf6; --ui-line:#b8c3c2; --ui-blue:#164e70; --ui-sans:"Noto Sans CJK SC","Microsoft YaHei",sans-serif; --ui-serif:"Noto Serif CJK SC","Noto Serif SC",serif; }
+html { font-size:16px; }
+body.reading-layout, body:has(.reading-page) { max-width:1120px; padding:0 32px; font:17px/1.85 var(--ui-serif); }
+.reading-layout article p,.reading-layout article li { font:inherit; line-height:1.85; }
+.reading-layout article h2 { font:600 38px/1.45 var(--ui-serif); }
+.reading-layout article h3,.reading-page h2 { font:600 25px/1.5 var(--ui-serif); }
+.reading-layout article h4 { font:600 19px/1.5 var(--ui-serif); }
+.proposal-header { display:flex; align-items:center; justify-content:space-between; padding:26px 0 20px; border-bottom:1px solid var(--ui-ink); margin-bottom:12px; }
+.proposal-brand { display:flex; align-items:center; gap:12px; text-decoration:none; font:600 24px/1.4 var(--ui-serif); letter-spacing:.1em; color:var(--ui-ink); }
+.proposal-brand img { width:32px; height:32px; }
+.proposal-header nav { display:flex; gap:24px; font:13px/1.6 var(--ui-sans); }
+.proposal-header nav a { text-decoration:none; color:var(--ui-ink); }
+.reading-tools { padding:0 0 14px; border-bottom:1px solid var(--ui-line); gap:24px; color:#506270; }
+.reading-tools a,.reading-tools summary { font:13px/1.7 var(--ui-sans); cursor:pointer; text-decoration:none; }
+.reading-layout .marginnote { font:12px/1.7 var(--ui-serif); width:205px; padding-left:16px; border-left:1px solid var(--ui-line); box-sizing:border-box; }
+.reading-layout .marginnote p { font:inherit; }
+.reading-layout .table-scroll table { font:14px/1.7 var(--ui-sans); }
+.reading-layout td,.reading-layout th { border-width:0 0 1px; padding:14px 16px; }
+.table-scroll table:not(:has(thead)) tr:first-child,.table-scroll thead tr { background:#eef0ec; color:var(--ui-ink); }
+.reading-layout article > section { max-width:calc(100% - 260px); }
+.note-dialog { box-sizing:border-box; padding:0!important; width:min(580px,calc(100vw - 36px))!important; max-height:78dvh!important; border:1px solid var(--ui-line)!important; box-shadow:0 16px 56px #182d3a24; font:15px/1.85 var(--ui-serif); }
+.note-dialog::backdrop { background:#182d3a40; }
+.proposal-note-head { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; background:var(--ui-paper); border-bottom:1px solid var(--ui-line); padding:12px 22px; }
+.proposal-note-head strong { font:500 20px/1.5 var(--ui-serif); letter-spacing:.08em; }
+.note-dialog .proposal-close { appearance:none; float:none; display:flex; align-items:center; justify-content:center; gap:8px; min-width:44px; min-height:44px; padding:0 8px; margin:0 -8px 0 0; border:0; border-radius:0; background:transparent; color:var(--ui-ink); font:13px/1 var(--ui-sans); cursor:pointer; }
+.proposal-close svg { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.4; }
+.proposal-close:hover { background:#182d3a0c; }
+.proposal-close:focus-visible { outline:2px solid var(--ui-blue); outline-offset:2px; }
+.proposal-note-content { padding:22px 26px 28px; }
+.proposal-note-content p { font:inherit!important; line-height:1.85!important; }
+.proposal-note-content a { color:var(--ui-blue); text-decoration-thickness:1px; text-underline-offset:3px; }
+.reading-page #query { appearance:none; box-sizing:border-box; width:calc(100% - 100px); background:transparent; color:var(--ui-ink); border:0; border-bottom:1px solid var(--ui-ink); border-radius:0; padding:12px 0; font:22px/1.5 var(--ui-serif); }
+.reading-page label[for=query] { display:block; color:#506270; margin-bottom:12px; font:12px/1.5 var(--ui-sans); }
+.reading-page #scope { appearance:none; border:0; border-bottom:1px solid var(--ui-line); border-radius:0; padding:14px 24px 14px 12px; background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23506270'/%3E%3C/svg%3E") no-repeat right center; font:13px/1.7 var(--ui-sans); color:#506270; }
+#search-status { color:#506270; font:12px/1.6 var(--ui-sans); margin:24px 0 10px; }
+#search-results { list-style:none; padding:0; margin:0; }
+#search-results li { border-top:1px solid var(--ui-line); padding:18px 0; }
+#search-results a { text-decoration:none; font:500 20px/1.6 var(--ui-serif); }
+#search-results p { margin:6px 0 0; font:12px/1.6 var(--ui-sans); color:#506270; }
+body[data-proposal=B] { font-family:var(--ui-sans); }
+body[data-proposal=B] article p,body[data-proposal=B] article li { font-family:var(--ui-sans); }
+body[data-proposal=B] .reading-layout,body[data-proposal=B] .marginnote { font-family:var(--ui-sans); }
+body[data-proposal=B] .table-scroll { border:1px solid var(--ui-line); }
+body[data-proposal=B] .note-dialog { position:fixed; inset:0 0 0 auto; margin:0; width:460px!important; max-height:100dvh!important; height:100dvh; border:0!important; border-left:1px solid var(--ui-line)!important; font-family:var(--ui-sans); }
+body[data-proposal=B] .proposal-note-head { padding:24px; }
+body[data-proposal=B] .proposal-close span { display:none; }
+body[data-proposal=B] .proposal-close { border:1px solid var(--ui-line); margin:0; }
+body[data-proposal=B] .proposal-note-content { padding:24px 30px; }
+body[data-proposal=B] .reading-page #query { background:#eef0ec; border:1px solid var(--ui-line); padding:12px 16px; font-family:var(--ui-sans); }
+body[data-proposal=B] #search-results a { font-family:var(--ui-sans); font-size:18px; }
+@media(max-width:800px) {
+ body.reading-layout,body:has(.reading-page) { padding:0 22px; font-size:16px; }
+ .proposal-header { padding:20px 0 14px; flex-wrap:wrap; gap:16px; }
+ .proposal-header nav { width:100%; justify-content:space-between; gap:12px; font-size:12px; }
+ .proposal-brand { font-size:22px; }
+ .reading-layout article > section { max-width:100%; }
+ .reading-layout article h2 { font-size:28px; }
+ .reading-layout article h3 { font-size:22px; }
+ .reading-layout article p { font-size:16px; }
+ .reading-layout .table-scroll table { font-size:13px; }
+ .reading-layout td,.reading-layout th { padding:11px 12px; }
+ .proposal-note-head { padding:10px 18px; }
+ .proposal-note-content { padding:18px 22px 24px; }
+ body[data-proposal=B] .note-dialog { inset:auto 0 0; width:100%!important; height:auto; max-height:82dvh!important; border-radius:16px 16px 0 0; border:0!important; }
+ body[data-proposal=B] .proposal-note-head { padding:16px 22px; }
+ body[data-proposal=B] .proposal-note-content { padding:18px 24px 30px; }
+}
