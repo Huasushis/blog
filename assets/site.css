@@ -311,8 +311,8 @@ dialog::backdrop { background:#13203388 }
 @media (max-width:700px) {
   .timeline .strip { padding-bottom:6px }
   .timeline .post.surface.full-cover { grid-template-columns:1fr; gap:9px; padding-block:18px }
-  .timeline .full-cover .thumb { grid-row:1; grid-column:1; width:100% }
-  .timeline .full-cover .summary { grid-row:2; grid-column:1; padding-right:24px }
+  .timeline .post.surface.full-cover>.thumb { grid-row:1; grid-column:1; width:100% }
+  .timeline .post.surface.full-cover>.summary { grid-row:2; grid-column:1; padding-right:24px }
   .timeline .full-cover>.icon { display:inline-block; grid-column:1; grid-row:2; justify-self:end; margin-right:0 }
   .timeline .post:not(.full-cover) .post-text .icon { display:inline-block }
 }

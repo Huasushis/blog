@@ -59,6 +59,7 @@ async function review(label, viewport) {
     await checkMark()
     await screenshot(page, 'blog-night-' + label)
     await page.locator("#theme").click()
+    await pause(230)
     const visibleNav = await page.locator("#menu a").evaluateAll(items => items.every(link => {
       const r=link.getBoundingClientRect()
       return r.left>=0 && r.right<=innerWidth && r.height>=44
