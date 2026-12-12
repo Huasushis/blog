@@ -144,6 +144,8 @@ async function review(label, viewport) {
     await screenshot(page, "blog-grid-" + label)
     assert.equal(await page.locator(".grid .album").count(),127)
     assert.equal(await page.locator(".grid .album img").count(),126)
+    assert((await page.locator(".grid .album p").first().innerText()).includes("本来以为自己不会紧张"))
+    assert(await page.locator(".grid .album p").count()>90)
     result.archiveCover=await checkCovers(".grid .thumb img")
     assert(Math.abs(result.archiveCover[0]-result.homeCover[0])<3)
     await screenshot(page,"blog-covers-"+label)

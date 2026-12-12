@@ -140,7 +140,7 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
   .split .selected .post-meta strong { color:var(--muted); font-weight:400 }
   .split .selected h2 { font-size:1rem; color:var(--ink) }
   .split .selected:hover h2 { color:var(--accent) }
-  .split .selected .summary p,.split .selected .category { display:none }
+  .split .selected .category { display:none }
   .split .selected>.icon { grid-area:2/1; justify-self:end; margin:0; color:var(--accent); font-size:.85rem }
   .split+.pager { width:calc(68% - clamp(32px,4vw,64px)) }
 }
@@ -328,3 +328,6 @@ dialog::backdrop { background:#13203388 }
 #search-results .passage { display:block; font-size:.91rem; line-height:1.65; margin-top:.3em; color:var(--ink) }
 #search-results mark { color:var(--accent); background:var(--soft); font-weight:650 }
 [data-theme="dark"] article [role=math] .typst-frame { filter:invert(1) }
+
+.post-text p,.album p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.album p,.split .selected .summary p { margin-top:6px; font-size:.87rem; line-height:1.6; color:var(--muted) }

@@ -150,11 +150,11 @@ def finalize(site):
     archive = json.loads(archive_path.read_text(encoding="utf-8")) if archive_path.exists() and Path("content/Archive/high-school").exists() else []
     for item in archive:
         archives.assign(item, "high-school", manifest)
+    render_legacy(site,archive)
     catalog = posts + archive
     (site/"search.json").write_text(json.dumps(catalog,ensure_ascii=False),encoding="utf-8")
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")
     render_indexes(site, posts, archive, manifest)
-    render_legacy(site,archive)
     from homepage.atlas import render_atlas
     render_atlas(site, catalog)
 

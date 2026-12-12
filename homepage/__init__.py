@@ -5,7 +5,7 @@ from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
-from .reader import normalize_notes, normalize_links
+from .reader import normalize_notes, normalize_links, description as first_paragraph
 
 SECTIONS = {
     "": ("首页", "house"), "Blog": ("文章", "book-open"), "Muse": ("Muse", "feather-pointed"),
@@ -96,8 +96,9 @@ def archive_card(post, eager=False, show_section=False):
         label = " · " + e(post.get("packTitle") or SECTIONS[post["section"]][0])
     if post.get("draft"):
         label += " · 草稿"
+    excerpt = f'<p>{e(post["description"])}</p>' if post.get("description") else ""
     return f"""<a class="album surface" href="{e(post['url'])}" data-year="{post['date'][:4]}" data-month="{post['date'][:7]}">
-{picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
+{picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{excerpt}{icon("arrow-right")}</div></a>"""
 
 
 def reading_list(subset, number, picks=None):
@@ -256,6 +257,11 @@ def render_reader(source, path, record=None):
         if title and not soup.select_one(".paper") and (not record or title.get_text(strip=True) == record["title"]):
             title.decompose()
         content = area.decode_contents()
+    if record is not None and not record.get("description") and not record.get("packAbout"):
+        record["description"] = first_paragraph(area)
+    if record and record.get("description") and not archived:
+        for tag in soup.select('head meta[name="description"], head meta[property="og:description"], head meta[name="twitter:description"]'):
+            tag["content"] = record["description"]
     meta = ''.join(map(str,soup.select('head meta[name="description"], head meta[property], head meta[name^="twitter"], script[src*="/mathjax/"]')))
     meta += '<script defer src="/assets/reading.js"></script>'
     mast = ""

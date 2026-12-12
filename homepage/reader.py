@@ -44,3 +44,17 @@ def normalize_links(area):
     for link in area.select('a[href^="https://"],a[href^="http://"]'):
         link["target"] = "_blank"
         link["rel"] = "noopener noreferrer"
+
+def description(area, limit=84):
+    """Quote an intact paragraph up to the display limit. Do not generate prose."""
+    for p in area.find_all("p"):
+        if p.find_parent(["aside", "blockquote", "pre", "table", "figure", "nav"]):
+            continue
+        if p.find_parent(class_="marginnote") or p.select_one(
+                ".marginnote, pre, code, script, style, .math, .katex, [role=math], .footnote-ref, mjx-container"):
+            continue
+        line = " ".join(p.get_text().split())
+        if len(line) < 4 or line.startswith(("http://", "https://", "$$")):
+            continue
+        return line if len(line)<=limit else line[:limit].rstrip()+"…"
+    return ""

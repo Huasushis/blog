@@ -108,8 +108,14 @@ $$
     assert (site/"Archive/second/index.html").exists() and (site/"Page/2/index.html").exists()
     seen = []
     for page in ("index.html","Page/2/index.html"):
-        seen.extend(a["href"] for a in BeautifulSoup((site/page).read_text(encoding="utf-8"),"html.parser").select(".posts .post"))
+        seen.extend(a["href"] for a in BeautifulSoup((site/page).read_text(encoding="utf-8"),"html.parser").select(".posts .post:not(.extra)"))
     assert len(seen)==len(set(seen))==9
+    first_page = BeautifulSoup((site/"index.html").read_text(encoding="utf-8"),"html.parser")
+    links = [a["href"] for a in first_page.select(".timeline .post")]
+    assert len(links)==len(set(links))
+    assert first_page.select_one('a[href="/Blog/markdown-check/"] .post-text p').get_text()=="Build verification"
+    assert "Typst fixture" in (site/"Archive/first/index.html").read_text(encoding="utf-8")
+    assert "Example." in first_page.get_text()
     assert {p["url"] for p in json.loads((site/"search.json").read_text(encoding="utf-8"))} == set(seen)
     env["SITE_PREVIEW"]="false"
     build()
