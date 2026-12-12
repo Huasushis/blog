@@ -86,7 +86,7 @@ $$
     output=root/"_site/Blog/markdown-check/index.html"
     soup=BeautifulSoup(output.read_text(encoding="utf-8"),"html.parser")
     assert soup.select_one("table")
-    assert soup.select_one(".marginnote").get_text().strip()=="Footnote text."
+    assert soup.select_one(".marginnote p").get_text().strip()=="Footnote text."
     assert len(soup.select(".footnote-ref-link")) == 2
     assert len(soup.select(".marginnote")) == 1
     assert not soup.select("p .marginnote, td .marginnote")
@@ -141,7 +141,7 @@ $$
     data = module / "text.txt"
     data.write_text("first-marker")
     with (folder / "index.typ").open("a",encoding="utf-8") as stream:
-        stream.write('\n#import "_parts/helper.typ": example\n#example\n\n$x^2$ #footnote[Note]\n')
+        stream.write('\n#import "_parts/helper.typ": example\n#example\n\n$x^2$ #footnote[Note]<n> then #footnote(<n>)\n')
         if "--packages" in sys.argv:
             stream.write((original/"examples/packages/cetz.typ").read_text(encoding="utf-8"))
     cli("check")
@@ -149,7 +149,13 @@ $$
     result = site/"Muse/geometry/index.html"
     parsed = BeautifulSoup(result.read_text(encoding="utf-8"),"html.parser")
     assert parsed.h1.get_text(strip=True) == "几何" and parsed.select_one(".draft-banner")
-    assert "first-marker" in parsed.article.get_text() and parsed.select_one("article .marginnote")
+    assert "first-marker" in parsed.article.get_text()
+    for document in (soup, parsed):
+        assert len(document.select("article aside[role=doc-footnote]"))==1
+        assert len(document.select('article a[role=doc-noteref][href="#fn-1"]'))==2
+        assert document.select_one('article a[role=doc-backlink]')["href"]=="#fnref-1"
+        assert not document.select("p aside, td aside")
+        assert len({x["id"] for x in document.select("[id]")})==len(document.select("[id]"))
     assert "A: x --- y" in (site/"Blog/handwritten/index.html").read_text(encoding="utf-8")
     assert not (result.parent/"_parts").exists()
     assert not list(site.rglob("*.deps"))

@@ -18,18 +18,30 @@ with tempfile.TemporaryDirectory(prefix="browser-markdown-") as folder:
     os.chdir(folder)
     source = Path("content/BrowserCheck/index.md")
     source.parent.mkdir(parents=True)
-    source.write_text("""---
+    source.write_text(r"""---
 title: Markdown 排版验收（仅 CI）
 ---
 ## 公式与旁注
-这里检查公式 $e^{i\\pi}+1=0$ 和第一条旁注。[^first]
+这里检查公式 $e^{i\pi}+1=0$ 和第一条旁注。[^first]
 
 第二次引用同一条旁注，不应创建重复编号。[^first] 另一条旁注检查较长的内容。[^second]
+
+$$
+\sum_{i=1}^{n} i=\frac{n(n+1)}{2},\quad x<y
+$$
+
+$$
+\begin{pmatrix}1&2\\3&4\end{pmatrix}
+$$
+
+$$
+a_1+a_2+a_3+a_4+a_5+a_6+a_7+a_8+a_9+a_{10}+a_{11}+a_{12}+a_{13}+a_{14}+a_{15}
+$$
 
 ## 表格
 | 名称 | 内容 | 备注 | 边界条件 |
 | --- | --- | --- | --- |
-| Markdown | 公式、表格、重复脚注 | 侧注与正文分开排版 | 窄屏表格在自身区域内横向滚动 |
+| Markdown | 公式、表格、重复脚注 | 侧注与正文分开排版 | 窄屏表格在自身区域内横向滚动[^second] |
 | Typst | 保留原文排版能力 | 与 Markdown 使用同一阅读样式 | 页面本身不横向溢出 |
 
 ## 段落
@@ -45,6 +57,28 @@ title: Markdown 排版验收（仅 CI）
     from homepage import render_reader
     output = root / "_site/BrowserCheck/index.html"
     output.write_text(render_reader(output.read_text(encoding="utf-8"), "/BrowserCheck/"), encoding="utf-8")
+
+    # Use the same formulas, reference pattern and table as in Markdown.
+    import subprocess
+    typ = root / "_site/TypeCheck"
+    typ.mkdir(exist_ok=True)
+    source_typ = typ/"check.typ"
+    source_typ.write_text(r"""#import "/config.typ": template, tufted
+#show: template.with(title: "Typst 公式验收")
+= Typst 公式验收
+== 公式与旁注
+这里检查公式 $e^(i pi)+1=0$ 和第一条旁注。#footnote[第一条旁注，用于检查引用和弹窗。]<first>
+第二次引用#footnote(<first>)。另一条旁注#footnote[第二条较长的旁注。]<second>。
+$ sum_(i=1)^n i = (n(n+1))/2, quad x < y $
+$ mat(1, 2; 3, 4) $
+$ a_1+a_2+a_3+a_4+a_5+a_6+a_7+a_8+a_9+a_10+a_11+a_12+a_13+a_14+a_15 $
+#table(columns: 2, [名称], [说明], [Typst], [表格中的引用#footnote(<second>)])
+""", encoding="utf-8")
+    target = typ/"index.html"
+    subprocess.run(["typst","compile","--root",str(root),"--features","html","--format","html",
+                    str(source_typ),str(target)],check=True,timeout=45)
+    source_typ.unlink()
+    target.write_text(render_reader(target.read_text(encoding="utf-8"), "/TypeCheck/"),encoding="utf-8")
 
 # Only the browser review copy contains these permutations. Reuse actual URLs,
 # periods and paired images. No hypothetical posts go into the website or RSS.

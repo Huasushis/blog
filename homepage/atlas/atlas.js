@@ -47,7 +47,7 @@ rows.forEach((r,id)=>{
   r.v={time:r.time,size:r.size,kind:lists.kind.indexOf(r.kind),
        section:lists.section.indexOf(r.section),tag:lists.tag.indexOf(r.tag)}
 })
-const initial=rows.find(r=>r.title.includes("省选游记")) || rows[0]
+const initial=rows.find(r=>r.cover) || rows[0]
 const bounds=Object.fromEntries(Object.keys(names).map(k=>{
   const a=rows.map(r=>r.v[k])
   return [k,lists[k]?[0,lists[k].length-1]:[Math.min(...a),Math.max(...a)]]

@@ -1,4 +1,4 @@
-"""Preview-only article browser. Build the similarity index once, off the reader's device."""
+"""Article browser. Build the similarity index once, off the reader's device."""
 from collections import Counter, defaultdict
 import json
 import math
@@ -138,11 +138,16 @@ def render_atlas(site, catalog):
     for name in ("atlas.css", "atlas-map.js", "atlas.js", "reader.webp"):
         shutil.copyfile(HERE / name, dest / name)
     shutil.copytree(HERE / "thumbs", dest / "thumbs", dirs_exist_ok=True)
-    data = json.dumps(catalog_rows(catalog), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    rows = catalog_rows(catalog)
+    if not rows:
+        empty = page("主题", "/Topics/Atlas/", "<h1>主题</h1>", '<a class="action" href="/Topics/">按分类</a>')
+        (dest / "index.html").write_text(empty,encoding="utf8")
+        return
+    data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     markup = (HERE / "view.html").read_text(encoding="utf8")
     markup = re.sub(r"@icon\(([\w-]+)\)", lambda m: icon(m[1]), markup)
     markup += '<script id="library" type="application/json">' + data + '</script>'
-    meta = ('<meta name="robots" content="noindex,nofollow">'
+    meta = (
             '<link rel="stylesheet" href="atlas.css"><script defer src="atlas-map.js"></script><script defer src="atlas.js"></script>')
     html = page("文章坐标 · 新子文鉴", "/Topics/Atlas/", "", markup, meta=meta, kind="atlas")
     style = '<link rel="stylesheet" href="atlas.css">'

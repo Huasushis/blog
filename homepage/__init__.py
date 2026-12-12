@@ -5,6 +5,7 @@ from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
+from .reader import normalize_notes, normalize_links
 
 SECTIONS = {
     "": ("首页", "house"), "Blog": ("文章", "book-open"), "Muse": ("Muse", "feather-pointed"),
@@ -29,6 +30,8 @@ def navigation(section):
     links = []
     for key, (label, _) in SECTIONS.items():
         url = f"/{key}/" if key else "/"
+        if key == "Topics":
+            url = "/Topics/Atlas/"
         current = ' aria-current="page"' if key == section else ""
         links.append(f'<a href="{url}"{current}><img width="24" height="24" class="marker" alt="" src="{markers[key]}">{label}</a>')
     find = '<img width="22" height="22" alt="" src="/assets/vendor/tania/nav-search.png">'
@@ -116,7 +119,7 @@ def reading_list(subset, number):
             rows.append(post_card(p, flags))
     variant = "first-page" if first else "past-page"
     heading = "最近发布" if first else "往期文章"
-    title = f'<div class="strip issue"><h2>{heading}</h2><a class="action" href="/Topics/">{icon("hashtag")}按主题</a></div>'
+    title = f'<div class="strip issue"><h2>{heading}</h2><a class="action" href="/Topics/">{icon("hashtag")}按分类</a></div>'
     if picks:
         variant += " split"
         title += f'<div class="strip selected-title"><h2>{icon("bookmark")} 选读</h2></div>'
@@ -201,7 +204,7 @@ def render_indexes(site, posts, archive, manifest):
         subset = [p for p in posts if p["category"] == topic or topic in p["tags"]]
         shortcuts.append(f'<a class="action" href="#t{i}">{icon("hashtag")}{e(topic)} · {len(subset)}</a>')
         topics_html.append(f'<section id="t{i}"><h2>{e(topic)}</h2>{collection(subset)}</section>')
-    save("Topics", "主题", "<h1>主题</h1>", '<div class="choices surface">'+''.join(shortcuts)+'</div>'+''.join(topics_html))
+    save("Topics", "主题", '<h1>主题</h1><p><a class="action" href="/Topics/Atlas/">文章坐标 →</a></p>', '<div class="choices surface">'+''.join(shortcuts)+'</div>'+''.join(topics_html))
     save("Archive", "归档", "<h1>归档</h1>", directory(groups, manifest))
     for slug, entries in groups.items():
         spec = manifest[slug]
@@ -236,7 +239,8 @@ def render_reader(source, path, record=None):
             raise ValueError(f"缺少历史正文 {path}")
         content = str(area)
     else:
-        # Incremental builds may read a previously wrapped Typst output.
+        normalize_notes(soup, area)
+        normalize_links(area)
         for time in area.select("time.updated-date"):
             time.attrs.pop("data-geo", None)
             time["data-place"] = record["place"] if record else ""
@@ -276,6 +280,8 @@ def render_reader(source, path, record=None):
         mast = f'<h1>{e(title)}</h1>'
     if not archived:
         meta += '<script defer src="/assets/date-location.js"></script>'
+    if not archived and 'marginnote' in content:
+        meta += '<noscript><style>.paper article .marginnote[id]{display:block;position:static;width:auto;margin-top:1em}</style></noscript>'
     notes = ' has-sidenotes' if 'marginnote' in content else ''
     return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader")
 

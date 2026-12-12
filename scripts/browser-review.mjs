@@ -48,6 +48,7 @@ async function review(label, viewport) {
       assert(await art.locator("img").evaluate(img => img.naturalWidth > 0))
     }
     await checkMark()
+    assert.equal(await page.locator('#menu a[href="/Topics/Atlas/"]').count(),1)
     await screenshot(page, 'blog-home-' + label)
     assert.equal(await page.locator(".shelf,[data-turn]").count(),0)
     assert.equal(await page.locator(".timeline .post").count(),8)
@@ -277,6 +278,33 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     await page.locator(".note-dialog button").click()
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
+    async function checkNotes(format) {
+      const refs=page.locator('article [role=doc-noteref]')
+      assert.equal(await page.locator('article [role=doc-footnote]').count(),2)
+      assert.equal(await refs.nth(0).getAttribute('href'),await refs.nth(1).getAttribute('href'))
+      assert.notEqual(await refs.nth(0).getAttribute('id'),await refs.nth(1).getAttribute('id'))
+      assert.equal(await page.locator('article td [role=doc-noteref]').count(),1)
+      assert.equal(await page.locator('article .marginnote .footnote-back[href="#fnref-1"]').count(),1)
+      assert.equal(await page.locator('article .marginnote[id]').first().isVisible(), label==="desktop")
+      const equations=page.locator(format==="md" ? "article mjx-container>svg" : 'article [role=math]>svg')
+      assert.equal(await equations.count(),4,format+" equations")
+      assert(await equations.evaluateAll(svg=>svg.every(el=>el.getBoundingClientRect().width>0&&
+        el.getBoundingClientRect().height>0&&el.querySelector("path,use"))))
+      assert.equal(await page.locator('mjx-merror,[data-mml-node=merror]').count(),0)
+      if(format==="md") {
+        for (const kind of ["mfrac","mtable","msub","msup"]) assert(await page.locator('[data-mml-node="'+kind+'"]').count()>0,kind)
+      }
+      await noPageOverflow(page)
+      await screenshot(page,"math-"+format+"-"+label)
+      await refs.nth(1).click()
+      await page.locator(".note-dialog[open]").waitFor()
+      assert((await page.locator(".note-content").innerText()).includes("第一条旁注"))
+      await page.keyboard.press("Escape")
+    }
+    await checkNotes("md")
+    await visit("/TypeCheck/")
+    await checkNotes("typ")
+    result.checks.push("four equations and shared numbered notes including repeated and table references in both formats")
     await atlasReview(instance,label,visit,result)
     result.resources = await checkResources()
     assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))

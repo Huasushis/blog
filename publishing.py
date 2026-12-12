@@ -81,23 +81,6 @@ def build_markdown(site):
         title = str(data.get("title", source.parent.name))
         body = f'<h1>{escape(title)}</h1>' + MARKDOWN.render(text)
         soup = BeautifulSoup(body, "html.parser")
-        # Keep notes outside paragraphs and tables, with one note per identifier.
-        marginal_notes = {}
-        for ref in soup.select(".footnote-ref a"):
-            note_id = ref["href"][1:]
-            if note_id not in marginal_notes:
-                note = soup.find(id=note_id)
-                if not note:
-                    continue
-                for back in note.select(".footnote-backref"):
-                    back.decompose()
-                aside = soup.new_tag("aside", attrs={"class": "marginnote", "id": note_id, "role": "note"})
-                aside.extend(list(note.contents))
-                marginal_notes[note_id] = aside
-            ref["class"] = ["footnote-ref-link"]
-            ref["aria-controls"] = note_id
-        for notes in soup.select("section.footnotes, hr.footnotes-sep"):
-            notes.decompose()
         math = soup.select(".math")
         for equation in math:
             block = "block" in equation.get("class", [])
@@ -105,11 +88,8 @@ def build_markdown(site):
         destination = site / relative.with_suffix(".html")
         destination.parent.mkdir(parents=True, exist_ok=True)
         body = '<section class="reading-content">' + str(soup) + '</section>'
-        body += ''.join(str(note) for note in marginal_notes.values())
         page = document(title, body, str(data.get("description", "")),
                         "/" + quote(relative.parent.as_posix()) + "/")
-        if marginal_notes:
-            page = page.replace('class="reading-page"', 'class="reading-page has-sidenotes"')
         if math:
             page = page.replace("</head>", '<script defer src="/assets/vendor/mathjax/es5/tex-svg.js"></script></head>')
         destination.write_text(page, encoding="utf-8")
@@ -175,15 +155,8 @@ def finalize(site):
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")
     render_indexes(site, posts, archive, manifest)
     render_legacy(site,archive)
-    # Isolated experiment. Never link it into published indexes or include drafts.
-    if PREVIEW:
-        from homepage.atlas import render_atlas
-        render_atlas(site, catalog)
-    else:
-        atlas = site / "Topics" / "Atlas"
-        if (atlas / "atlas.js").is_file():
-            import shutil
-            shutil.rmtree(atlas)
+    from homepage.atlas import render_atlas
+    render_atlas(site, catalog)
 
 
 def post_list(posts):
