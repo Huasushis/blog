@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3"]
+# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3", "Pillow==12.1.1"]
 # ///
 
 """Build huasushis.net. Run uv run build.py --help for all commands."""
@@ -83,7 +83,9 @@ class HTMLMetadataParser(HTMLParser):
                 self._in_title = True
             case "meta":
                 name = attrs_dict.get("name", "")
-                if name in {"description", "date"}:
+                if attrs_dict.get("property") == "og:title":
+                    self.metadata["headline"] = attrs_dict.get("content", "")
+                if name in {"description", "date", "robots", "updated"}:
                     self.metadata[name] = attrs_dict.get("content", "")
             case "link":
                 if attrs_dict.get("rel") == "canonical":
@@ -531,8 +533,10 @@ def extract_post_metadata(index_html: Path) -> tuple[str, str, str, datetime | N
             - datetime | None: 文章日期（带 UTC 时区），无法获取时为 None
     """
     parser = parse_html_metadata(index_html)
+    if "noindex" in parser.get("robots", ""):
+        return "", "", "", None
 
-    title = parser["title"].strip()
+    title = (parser.get("headline") or parser["title"]).strip()
     description = parser.get("description", "").strip()
     link = parser.get("link", "")
     date_obj = None
@@ -730,7 +734,7 @@ def generate_rss(site_url: str) -> bool:
     parser = parse_html_metadata(index_html)
 
     lang = parser["lang"]
-    site_title = parser["title"].strip()
+    site_title = (parser.get("headline") or parser["title"]).strip()
     site_description = parser.get("description", "").strip()
 
     config = {
@@ -772,32 +776,23 @@ def generate_sitemap(site_url: str) -> bool:
     # 创建根元素
     urlset = ET.Element("urlset", xmlns=sitemap_ns)
 
-    # 遍历 _site 目录
+    # Aliases share a canonical URL. Never use the build clock as lastmod.
+    urls = {}
     for file_path in sorted(SITE_DIR.rglob("*.html")):
-        rel_path = file_path.relative_to(SITE_DIR).as_posix()
-
-        # 确定 URL 路径
-        if rel_path == "index.html":
-            url_path = ""
-        elif rel_path.endswith("/index.html"):
-            url_path = rel_path.removesuffix("index.html")
-        elif rel_path.endswith(".html"):
-            url_path = rel_path.removesuffix(".html") + "/"
-        else:
-            url_path = rel_path
-
-        full_url = f"{site_url}/{url_path}"
-
-        # 获取最后修改时间
-        mtime = file_path.stat().st_mtime
-        lastmod = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
-
-        # 创建 url 元素
+        parser = HTMLMetadataParser()
+        with file_path.open(encoding="utf8") as page:
+            parser.feed(page.read(32768).partition("</head>")[0])
+        meta = parser.metadata
+        canonical = meta.get("link", "")
+        if not canonical.startswith(site_url.rstrip("/") + "/") or "noindex" in meta.get("robots", ""):
+            continue
+        urls[canonical] = meta.get("updated")
+    for canonical, updated in sorted(urls.items()):
         url_elem = ET.SubElement(urlset, "url")
-        ET.SubElement(url_elem, "loc").text = full_url
-        ET.SubElement(url_elem, "lastmod").text = lastmod
+        ET.SubElement(url_elem, "loc").text = canonical
+        if updated:
+            ET.SubElement(url_elem, "lastmod").text = updated
 
-    # 生成 XML 字符串
     ET.indent(urlset, space="  ")
     xml_str = ET.tostring(urlset, encoding="unicode", xml_declaration=False)
     sitemap_content = f'<?xml version="1.0" encoding="UTF-8"?>\n{xml_str}'

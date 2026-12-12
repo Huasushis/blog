@@ -16,13 +16,13 @@
   ),
   
   /// 网站的站点标题。会显示在浏览器标签页以及 SEO/社交分享卡片中。
-  website-title: "Huasushis's Blog",
-  title: "Huasushis's Blog",
-  image-path: "/assets/og-image.png",
+  website-title: "新子文鉴",
+  title: "新子文鉴",
+  // 分享图由 homepage/share 在最终排版时根据头图或标题生成。
   /// 网站作者。用于生成 <meta name="author"> 标签。（可选）
   author: "@Huasushis",
   /// 网站描述。用于 SEO 搜索引擎摘要和社交媒体分享预览。（可选）
-  description: "Huasushis's Personal Website, Powered by Typst",
+  description: "混氏新子（Huasushis）的个人网站。这里有数学、计算机与技术文章，Muse 里的日常实验和随笔，还有高中时期的竞赛题解与游记。",
   /// 站点的根 URL (例如 "https://example.com")。用于站内链接、RSS、在线预览与统计主机名。
   website-url: "https://huasushis.net/",
   /// 网站的默认语言，例如 "zh" 或 "en"，默认为 "zh"。

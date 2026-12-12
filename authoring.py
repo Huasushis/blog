@@ -9,7 +9,7 @@ import yaml
 SECTIONS = ("Blog", "Muse")
 TEMPLATES = Path("examples")
 KEYS = {"date", "draft", "publish", "pinned", "title", "description", "category",
-        "tags", "place", "timezone", "cover", "cover_alt"}
+        "tags", "place", "timezone", "cover", "cover_alt", "seo_description"}
 
 
 def mapping(text, path):
@@ -77,7 +77,7 @@ def validate(source, data):
         stamp(data.get("date"))
     except (ValueError, TypeError) as error:
         raise ValueError(f"{source} 需要 ISO 日期，如 2026-04-12T14:00:00+08:00") from error
-    for key in ("description", "category", "place", "timezone", "cover_alt"):
+    for key in ("description", "seo_description", "category", "place", "timezone", "cover_alt"):
         if key in data and not isinstance(data[key], str):
             raise ValueError(f"{source} 的 {key} 应为字符串")
     tags = data.get("tags", [])
