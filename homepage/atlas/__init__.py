@@ -26,6 +26,40 @@ def tokens(text):
                     yield a + b
 
 
+def place(rows, gram):
+    """Classical MDS for unit vectors: centering the cosine Gram matrix
+    is equivalent to double-centering -1/2 of squared Euclidean distances.
+    Keep two principal coordinates. Deterministic seeds avoid random flips.
+    """
+    n = len(rows)
+    if not n:
+        return
+    means = [sum(row) / n for row in gram]
+    average = sum(means) / n
+    matrix = [[gram[i][j] - means[i] - means[j] + average
+               for j in range(n)] for i in range(n)]
+    for row in rows:
+        row["plane"] = []
+    for factor in (1.37, 2.43):
+        v = [math.sin((i + 1) * factor) for i in range(n)]
+        value = 0
+        for _ in range(60):
+            w = [sum(a * b for a, b in zip(line, v)) for line in matrix]
+            norm = math.hypot(*w)
+            if norm < 1e-10:
+                value = 0
+                break
+            delta = abs(norm - value)
+            v = [x / norm for x in w]
+            value = norm
+            if delta < norm * 1e-9:
+                break
+        for i, row in enumerate(rows):
+            row["plane"].append(round(v[i] * math.sqrt(value), 7))
+            for j in range(n):
+                matrix[i][j] -= value * v[i] * v[j]
+
+
 def similarities(rows, bodies):
     """Cosine of concatenated text, tag and category vectors. No dates or pictures."""
     docs = []
@@ -52,12 +86,14 @@ def similarities(rows, bodies):
     for i, vec in enumerate(vectors):
         for word, value in vec.items():
             index[word].append((i, value))
+    gram = []
     for i, (row, vec) in enumerate(zip(rows, vectors)):
         scores = Counter()
         for word, v in vec.items():
             for j, weight in index[word]:
                 if i != j:
                     scores[j] += weight * v
+        gram.append([1. if i == j else scores.get(j, 0.) for j in range(len(rows))])
         row["near"] = []
         for j, score in scores.most_common(40):
             other = rows[j]
@@ -72,6 +108,7 @@ def similarities(rows, bodies):
                 continue
             if reason:
                 row["near"].append([j, round(score, 5), reason])
+    place(rows, gram)
 
 
 def catalog_rows(catalog):
@@ -98,7 +135,7 @@ def catalog_rows(catalog):
 def render_atlas(site, catalog):
     dest = site / "Topics/Atlas"
     dest.mkdir(parents=True, exist_ok=True)
-    for name in ("atlas.css", "atlas.js", "reader.webp"):
+    for name in ("atlas.css", "atlas-map.js", "atlas.js", "reader.webp"):
         shutil.copyfile(HERE / name, dest / name)
     shutil.copytree(HERE / "thumbs", dest / "thumbs", dirs_exist_ok=True)
     data = json.dumps(catalog_rows(catalog), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -106,7 +143,7 @@ def render_atlas(site, catalog):
     markup = re.sub(r"@icon\(([\w-]+)\)", lambda m: icon(m[1]), markup)
     markup += '<script id="library" type="application/json">' + data + '</script>'
     meta = ('<meta name="robots" content="noindex,nofollow">'
-            '<link rel="stylesheet" href="atlas.css"><script defer src="atlas.js"></script>')
+            '<link rel="stylesheet" href="atlas.css"><script defer src="atlas-map.js"></script><script defer src="atlas.js"></script>')
     html = page("文章坐标 · 新子文鉴", "/Topics/Atlas/", "", markup, meta=meta, kind="atlas")
     style = '<link rel="stylesheet" href="atlas.css">'
     html = html.replace(style, "").replace("</head>", style + "</head>")

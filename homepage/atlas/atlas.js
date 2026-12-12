@@ -87,7 +87,107 @@ function bound(k,d) {
   const f=fields[k],u=unit(k,d)
   f.start=clamp(f.start,bounds[k][0]-range(d)*.9/u,bounds[k][1]-range(d)*.13/u)
 }
+let flat=false,atlasMap=null,originView=null,cam={x:0,y:0},travel=null
+let walkTimer=0,historyIDs=[]
+const mapSize=()=>mobile?Math.min(W*.486,222):clamp(Math.min(W*.215,H*.34),164,290)
+const pitch=()=>({x:mapSize()*zoom*1.23,y:mapSize()*zoom*1.08})
+function focusMap(id,smooth=false){
+  const p=atlasMap?.points.get(id)
+  if(!p)return
+  if(!smooth||reduce.matches){cam={...p};travel=null}
+  else travel={from:{...cam},to:p,start:performance.now()}
+  request()
+}
+function mapUpdate(){
+  atlasMap=articleMap(rowsInView)
+  focusMap(rows[chosen]?.id??rowsInView[0]?.id)
+  $("walk").disabled=rowsInView.length<2
+}
+function switchMap(){
+  stopWalk()
+  clearBrush()
+  if(!flat){
+    originView={zoom,level,chosen}
+    flat=true;zoom=1;level="print"
+    mapUpdate()
+  }else{
+    flat=false
+    zoom=originView.zoom;level=originView.level
+    if(chosen!==originView.chosen&&chosen>=0)center(rows[chosen])
+    atlasMap=null
+  }
+  $("tiles").setAttribute("aria-pressed",flat)
+  $("tiles").querySelector("span").textContent=flat?"坐标":"平铺"
+  $("tiles").title=flat?"回到坐标轴":"平铺 · 按内容相似度展开"
+  $("walk").hidden=!flat
+  $("zoom").title=$("zoom").ariaLabel=flat?"总览 / 原大":"缩放到原大"
+  request()
+}
+function stopWalk(){
+  clearTimeout(walkTimer)
+  walkTimer=0;travel=null
+  $("walk").setAttribute("aria-pressed","false")
+  $("walk").title="沿连线随机游走"
+  $("walk").querySelector("span").textContent="漫游"
+  $("walk").querySelector("path").setAttribute("d","M6 4l13 8-13 8z")
+}
+function walkStep(){
+  if(!flat||document.hidden||!walkTimer||rowsInView.length<2){stopWalk();return}
+  const next=walkNeighbor(atlasMap.links,chosen,historyIDs)
+  historyIDs.push(chosen)
+  if(historyIDs.length>7)historyIDs.shift()
+  select(rows[next]);focusMap(next,true)
+  walkTimer=setTimeout(walkStep,7200)
+}
+$("tiles").onclick=switchMap
+$("walk").onclick=()=>{
+  if(walkTimer){stopWalk();return}
+  if(!flat||rowsInView.length<2)return
+  if(chosen<0)select(rowsInView.find(r=>r.id===lastViewed)||rowsInView[0])
+  if(level!=="print"||zoom>1.5)phaseAt(1)
+  historyIDs=[]
+  focusMap(chosen,true)
+  $("walk").setAttribute("aria-pressed","true")
+  $("walk").title="暂停随机游走"
+  $("walk").querySelector("span").textContent="暂停"
+  $("walk").querySelector("path").setAttribute("d","M8 5v14M16 5v14")
+  walkTimer=setTimeout(walkStep,5500)
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWalk()})
+window.addEventListener("pagehide",stopWalk)
+function interrupt(){if(walkTimer||travel)stopWalk()}
+document.addEventListener("pointerdown",e=>{if(!e.target.closest("#walk"))interrupt()},true)
+function frameMap(){
+  if(zoom<.98){
+    phaseAt(1)
+    focusMap(chosen<0?lastViewed:chosen)
+  }else if(atlasMap.points.size){
+    const list=[...atlasMap.points.values()]
+    const width=Math.max(...list.map(p=>Math.abs(p.x)))*2+1.18
+    const height=Math.max(...list.map(p=>Math.abs(p.y)))*2+1.18
+    phaseAt(Math.min(.96,W/(width*mapSize()*1.23),(H-(lastCut()?78:0))/(height*mapSize()*1.08)))
+    cam={x:0,y:0}
+  }
+  request()
+}
+function mapPlan(){
+  beyond=[]
+  const out=[],step=pitch(),top=lastCut()?78:0
+  for(const r of rowsInView){
+    const point=atlasMap.points.get(r.id)
+    const tx=W/2+(point.x-cam.x)*step.x,ty=(H+top)/2+(point.y-cam.y)*step.y
+    const selected=r.id===chosen
+    const w=mapSize()*zoom*(selected?1.09:1)
+    const rim=clamp(w*.023,.6,8),font=clamp(w*.071,12,23)
+    const h=(w-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
+    if(tx+w/2<0||tx-w/2>W||ty+h/2<top||ty-h/2>H)beyond.push({r,items:[r],tx,ty})
+    else out.push({r,items:[r],selected,tx,ty,w,h,rim,font})
+  }
+  return out
+}
+
 function reset() {
+  if(flat)switchMap()
   stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
   stacks.y=mobile?["kind","tag"]:["kind"]
   zoom=1;level="print";chosen=lastViewed=initial.id;filters={};pending=null;lastTurn=null
@@ -152,6 +252,7 @@ function refresh(){
     strip.append(token)
   }
   strip.scrollLeft=strip.scrollWidth
+  if(flat){interrupt();mapUpdate()}
   preview(); request()
 }
 function preview(){
@@ -189,7 +290,7 @@ function center(r){
 function select(r,reveal=false){
   if(!r)return
   chosen=lastViewed=r.id
-  if(reveal)center(r)
+  if(reveal){if(flat)focusMap(r.id);else center(r)}
   preview();request()
 }
 function deselect(){
@@ -297,6 +398,8 @@ $("help").onclick=()=>{
     ["筛选切片","从轴线内侧的刻度拖出一段，推到左上角斜轴，或点圆心固定。不同维度同时生效，换轴后保留。"],
     ["取回切片","把上方的条件拖回画布，或点一下解除。拉斜轴末端可取回最后一层。拖回顶端松手会保留原来的条件。"],
     ["读文章","点照片预览，再点一次或点空白处取消。拖照片会牵动近邻。灰线连接相关文章，沿边缘箭头可找回画面外的文章。相框角上的数字可以展开整摞。位置按第一枚标签排列，筛选查所有标签。"],
+    ["平铺","按文章内容排在同一平面，每篇独立占位。灰色实线表示关联，虚线连接相邻的区域。点缩放百分比可总览全图，再点回到原大。"],
+    ["漫游","开启后沿连线随机移到下一篇，约七秒一步。手动操作或离开页面会暂停。"],
     ["键盘","方向键平移，+ 和 − 缩放，0 复位，/ 查找。Tab 移到轴签按回车选择，按空格交换方向。"]
   ])pick.append(make("h3",action),make("p",explanation))
 }
@@ -310,8 +413,7 @@ function nice(v){
   const p=10**Math.floor(Math.log10(v))
   return ([1,2,5,10].find(q=>q*p>=v)??10)*p
 }
-function tickValues(k,d,span) {
-  const u=unit(k,d)
+function tickValues(k,d,span,u) {
   const minGap=d==="y"?44:mobile?55:81
   let step=1
   if(k==="time"){
@@ -336,6 +438,7 @@ function drawAxis(a,background=false,exposed=false) {
   const n=mobile?12.5:16, ts=mobile?14:17
   const half=mobile?16:17
   const limit=a.length-tab
+  const uDraw=basis(axes.x,axes.y).terms.find(v=>v.key===k)?.u??unit(k,d)
   const c=ink(k),label=names[k]
   const action=(type,v="")=>exposed?'data-action="promote" data-k="'+k+'" data-d="'+d+'"':'data-action="'+type+'" data-k="'+k+'" data-d="'+d+'" data-value="'+v+'"'
   const prefix='<g transform="translate('+coord(a)+') rotate('+fr(a.angle*180/Math.PI)+')" style="color:'+c+'">'
@@ -350,8 +453,8 @@ function drawAxis(a,background=false,exposed=false) {
     s+='<rect x="12" y="'+(sign<0?9:-h-13)+'" width="'+Math.max(10,limit-12)+'" height="'+(h+5)+'" fill="transparent" '+action("scroll")+'/>'
     const drawY=sign<0?-33:10
     s+='<rect x="10" y="'+drawY+'" width="'+Math.max(10,limit-10)+'" height="23" fill="transparent" '+action("brush")+'/>'
-    for(const [v,t] of tickValues(k,d,limit)){
-      const pos=at(k,d,v)
+    for(const [v,t] of tickValues(k,d,limit,uDraw)){
+      const pos=(v-fields[k].start)*uDraw
       const short=t.length>(mobile?5:9)?t.slice(0,mobile?4:8)+"…":t
       const align=vertical?(a.dy>0?"end":"start"):"middle"
       const attr=lists[k]?"":'class="numeric"'
@@ -365,8 +468,8 @@ function drawAxis(a,background=false,exposed=false) {
       s+='<rect x="'+start+'" y="-11" width="'+width+'" height="22" fill="currentColor" opacity=".25" stroke="currentColor" '+action("slice")+'/>'
       s+=path(x1,x2,'pointer-events="none"')
     }
-    if(rows[chosen]&&!exposed){
-      const u=at(k,d,rows[chosen].v[k])
+    if(rows[chosen]){
+      const u=(rows[chosen].v[k]-fields[k].start)*uDraw
       if(u>4&&u<limit-4)s+=circle({x:u,y:0},5,c)
     }
   }
@@ -400,13 +503,14 @@ function drawAxes(){
     out+='<path d="M'+coord(z)+'m-4 -4l8 8m-7 0h7v-7" fill="none" stroke="'+c+'" stroke-width="1.7"/>'
   }
   out+=seg(O,z,"transparent",36,'stroke-linecap="round" data-action="depth"')
+  if(flat){svg.innerHTML=recent?out:"";return}
   let front=""
   for(const d of dirs){
     const a=axes[d],stack=stacks[d]
     for(let i=stack.length-1;i>0;i--){
       const p=parked(d)
       p.dx=Math.cos(p.angle);p.dy=Math.sin(p.angle)
-      const show=i===1 && fields[a.key].float && Math.abs(a.angle-(d==="x"?0:HALF))>.19
+      const show=i===1 && fields[a.key].float && Math.abs(a.angle-(d==="x"?0:HALF))>.07
       out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},!show,show)
     }
     if(!fields[a.key].float || lastTurn!==d)out+=drawAxis(a)
@@ -484,31 +588,64 @@ function baseWidth(){
   const base=mobile?Math.min(204,W*.47):clamp(W*.288,219,H*.45)
   return level==="index"?(mobile?46:63):level==="pile"?clamp(base*Math.pow(zoom,.78),mobile?60:86,mobile?122:190):base*clamp(Math.pow(zoom,.42),.77,mobile?1.42:1.34)
 }
-function bucket(k,d,base){
-  const u=unit(k,d)
+function bucket(k,d,base,u=unit(k,d)){
   const aim=base*(d==="x"?1.06:.865)
   if(lists[k])return Math.max(1,2**Math.round(Math.log2(aim/u)))
   if(k==="time")return [1,2,4,7,14,28,56,112,224,448,896,1792].find(v=>v*u>=aim*.71)??1792
   return nice(aim/u*.64)
 }
-// Before two rails coincide, crossfade to the basis that will exist after
-// docking. The determinant goes to zero for parallel rails. Avoid dividing
-// by it or collapsing every article onto one line.
-function transition(ax,ay) {
+// Pivot about the shared origin. Opening an axis exposes the page beneath.
+// Weight all three fields continuously. At the snap boundary the active
+// scales, buckets and projection already equal the destination layout.
+const snapAngle=.18
+function basis(ax,ay){
+  const raw=[ax,ay].map(a=>({...a,u:unit(a.key,a.d),weight:1}))
   const moving=lastTurn&&fields[current(lastTurn)].float?lastTurn:fields[ax.key].float?"x":fields[ay.key].float?"y":null
-  if(!moving)return null
-  const determinant=Math.abs(ax.dx*ay.dy-ax.dy*ay.dx)
-  const t=clamp((.73-determinant)/.54,0,1)
-  if(!t)return null
-  const dst=side(moving)
-  const next=stacks[moving][1]||current(dst)
-  const count=stacks[moving].length>1?1:0
+  if(!moving)return {terms:raw,bins:raw}
+  const dst=side(moving),turn=raw.find(a=>a.d===moving),old=raw.find(a=>a.d===dst)
+  const progress=moving==="x"?turn.angle:HALF-turn.angle
+  const t=ease(clamp(progress/(HALF-snapAngle),0,1))
+  const extra=stacks[moving].length>1?1:0
   const target=dirs.map(d=>{
-    const k=d===dst?current(moving):next
-    const len=mainLength(d,stacks[d].length+(d===dst?count:-count))-tab
-    return {k,unit:baseScale(k,d,Math.max(55,len))*zoom*fields[k].power}
+    const key=d===dst?turn.key:stacks[moving][1]||old.key
+    const length=mainLength(d,stacks[d].length+(d===dst?extra:-extra))
+    const u=baseScale(key,d,Math.max(55,length-tab))*zoom*fields[key].power
+    return {...parked(d),key,d,length,dx:d==="x"?1:0,dy:d==="y"?1:0,u,weight:1}
   })
-  return {t:t*t*(3-2*t),target}
+  if(t===1)return {terms:target,bins:target}
+  const next=target.find(a=>a.d===moving),end=target.find(a=>a.d===dst)
+  const theta=mix(turn.angle,end.angle,ease(clamp((progress-1.1)/(HALF-snapAngle-1.1),0,1)))
+  const terms=[{...turn,dx:Math.cos(theta),dy:Math.sin(theta),u:mix(turn.u,end.u,t)},
+    {...old,weight:1-t},{...next,weight:t}]
+  const bins=t>.84?target:t>.12&&extra?[...raw,next]:raw
+  return {terms,bins}
+}
+function project(terms,r){
+  let x=O.x,y=O.y
+  for(const a of terms){
+    const dist=(r.v[a.key]-fields[a.key].start)*a.u*a.weight
+    x+=a.dx*dist;y+=a.dy*dist
+  }
+  return {x,y}
+}
+// Invert a screen-space gesture over the same weighted basis. A damped
+// inverse keeps gestures bounded while the only two axes swap sides.
+function moveBasis(x,y){
+  const {terms}=basis(axis("x"),axis("y")),columns=new Map()
+  for(const a of terms){
+    if(!columns.has(a.key))columns.set(a.key,{x:0,y:0,u:a.u,d:a.d})
+    const q=columns.get(a.key)
+    q.x+=a.dx*a.u*a.weight/q.u;q.y+=a.dy*a.u*a.weight/q.u
+  }
+  let xx=0,xy=0,yy=0
+  for(const q of columns.values()){xx+=q.x*q.x;xy+=q.x*q.y;yy+=q.y*q.y}
+  if(xx*yy-xy*xy<.04){xx+=.03;yy+=.03}
+  const det=xx*yy-xy*xy
+  const vx=(yy*x-xy*y)/det,vy=(xx*y-xy*x)/det
+  for(const [k,q] of columns){
+    fields[k].start-=(q.x*vx+q.y*vy)/q.u
+    bound(k,q.d)
+  }
 }
 function shift(point,start,stop,half) {
   // Edge damping leaves the selected caption readable. Beyond the visible
@@ -524,30 +661,21 @@ function shift(point,start,stop,half) {
 let beyond=[],guides=[],connections=[]
 function plan(){
   beyond=[]
-  const w=baseWidth(),kx=current("x"),ky=current("y")
-  const groups=new Map()
-  const xstep=bucket(kx,"x",w),ystep=bucket(ky,"y",w)
-  const cell=(k,v,step)=>Math.floor((v-(k==="time"?initial.time+1:0))/step)
+  const w=baseWidth(),groups=new Map()
+  const {terms,bins}=basis(axes.x,axes.y)
+  stage.dataset.dimensions=uniq(terms.filter(a=>a.weight>.005).map(a=>a.key)).join(" ")
+  const steps=bins.map(a=>bucket(a.key,a.d,w,a.u))
   for(const r of rowsInView) {
-    const key=cell(kx,r.v[kx],xstep)+"/"+cell(ky,r.v[ky],ystep)
+    const key=bins.map(({key:k},i)=>Math.floor((r.v[k]-(k==="time"?initial.time+1:0))/steps[i])).join("/")
     if(!groups.has(key))groups.set(key,[])
     groups.get(key).push(r)
   }
-  const ax=axes.x,ay=axes.y
-  const handoff=transition(ax,ay)
+  const focus=rows[chosen]&&project(terms,rows[chosen])
   const data=[]
   for(const items of groups.values()) {
     const r=items.includes(rows[lastViewed])?rows[lastViewed]:items[0]
     const selected=r.id===chosen
-    const dx=at(kx,"x",r.v[kx]),dy=at(ky,"y",r.v[ky])
-    // The selected card is attached to exact intercepts, irrespective of overlap displacement.
-    let tx=O.x+ax.dx*dx+ay.dx*dy
-    let ty=O.y+ax.dy*dx+ay.dy*dy
-    if(handoff){
-      const {t,target:[x,y]}=handoff
-      tx=mix(tx,O.x+(r.v[x.k]-fields[x.k].start)*x.unit,t)
-      ty=mix(ty,O.y+(r.v[y.k]-fields[y.k].start)*y.unit,t)
-    }
+    let {x:tx,y:ty}=project(terms,r)
     const size=w*(selected&&level==="print"?(mobile?1.20:1.21):1)
     const rim=clamp(size*.024,2,10)
     const chars=[...r.title].reduce((n,ch)=>n+(ch.charCodeAt(0)<128 ? .60 : 1),0)
@@ -558,9 +686,9 @@ function plan(){
       // A related object can drift partway towards the focus. It must
       // still be readable and its coordinates stay on the original rails.
       const related=rows[chosen]?.near.find(([id])=>id===r.id)
-      if(related && !mobile && !selected && !handoff){
+      if(related && !mobile && !selected){
         const amount=clamp(related[1]*3,0,.34)
-        const delta=at(ky,"y",rows[chosen].v[ky])-dy
+        const delta=focus.y-ty
         ty+=clamp(amount*delta,-w*.26,w*.26)
       }
       tx+=w*(mobile ? .29 : .34)
@@ -574,7 +702,7 @@ function plan(){
       beyond.push({r,items,tx,ty})
       continue
     }
-    data.push({r,items,selected,tx,ty,w:size,h,rim,font,dx,dy})
+    data.push({r,items,selected,tx,ty,w:size,h,rim,font})
   }
   // Extremely oblique projections temporarily collapse distances. Bound the
   // collision set by keeping a pile rather than adding many overlapping DOM nodes.
@@ -593,7 +721,7 @@ function plan(){
       const dx=(p.w+q.w)/2+gap-Math.abs(x),dy=(p.h+q.h)/2+gap-Math.abs(y)
       if(dx<=0||dy<=0)continue
       const amount=q.selected ? 1 : .5
-      if(dx<dy){
+      if(dx<dy && !(mobile&&q.selected&&y>0&&dy-dx<45)){
         const move=(x<0?-1:1)*dx
         p.tx+=move*amount;q.tx-=move*(1-amount)
       }else{
@@ -607,6 +735,17 @@ function plan(){
     if(!visible)beyond.push(g)
     return visible
   })
+}
+const leaving=new Map()
+function ease(t){return t*t*(3-2*t)}
+function departures(time){
+  for(const [id,{p,into,start}] of leaving){
+    const t=ease(clamp((time-start)/300,0,1))
+    if(t>=1){p.el.remove();leaving.delete(id);continue}
+    const x=mix(p.x,into?.x??p.x,t),y=mix(p.y,into?.y??p.y,t)
+    p.el.style.transform="translate3d("+px(x-p.w/2)+","+px(y-p.h/2)+",0) scale("+(1-t*.75)+")"
+    p.el.style.opacity=1-t
+  }
 }
 function makePlate(plan,spawn){
   const {r}=plan
@@ -626,15 +765,20 @@ function makePlate(plan,spawn){
   return p
 }
 function updatePhotos(){
-  const plans=plan(),seen=new Set(),prev=active
+  const plans=flat?mapPlan():plan(),seen=new Set(),origins=new Map()
+  for(const q of active)for(const r of q.items)origins.set(r.id,q)
   active=[]
   focusItem=null
   for(const g of plans) {
     const id=g.r.id
     let p=nodes.get(id)
     if(!p){
-      const old=prev.find(q=>q.items.some(r=>r.id===id))
-      p=makePlate(g,old);nodes.set(id,p)
+      const retiring=leaving.get(id)
+      const old=retiring?.p||origins.get(id)
+      if(retiring){retiring.p.el.remove();leaving.delete(id)}
+      p=makePlate(g,old)
+      if(!reduce.matches && (old||previous))p.born=performance.now()
+      nodes.set(id,p)
     }
     const oldSize=p.w
     Object.assign(p,g)
@@ -655,7 +799,15 @@ function updatePhotos(){
     if(count.textContent!==String(g.items.length))count.textContent=g.items.length
     el.style.opacity=pending&&!g.items.some(r=>matches(r,pending.k,pending.values))?".23":""
   }
-  for(const [id,p] of nodes)if(!seen.has(id)){p.el.remove();nodes.delete(id)}
+  for(const [id,p] of nodes)if(!seen.has(id)){
+    const into=active.find(q=>q.items.some(r=>r.id===id))
+    if(!reduce.matches && leaving.size<20 && (into||!flat)){
+      p.el.inert=true;p.el.removeAttribute("data-selected")
+      p.el.classList.add("departing")
+      leaving.set(id,{p,into,start:performance.now()})
+    }else p.el.remove()
+    nodes.delete(id)
+  }
   $("empty").hidden=active.length>0
   $("empty").textContent=rowsInView.length?"找回文章":"没有匹配 · 清空筛选"
   // Use real high-dimensional nearest neighbors, never all-to-all visual edges.
@@ -672,7 +824,15 @@ function updatePhotos(){
       if(!pairs.has(key)){pairs.add(key);connections.push([p,q])}
     }
   }
-  directions()
+  if(flat) {
+    connections=[]
+    for(const e of atlasMap.edges){
+      const p=nodes.get(e.a),q=nodes.get(e.b)
+      if(p&&q)connections.push([p,q,!e.similarity])
+    }
+    $("directions").replaceChildren()
+    guides=[]
+  }else directions()
 }
 const navLabels={left:"左",right:"右",up:"上",down:"下"}
 const navAngles={left:180,right:0,up:-90,down:90}
@@ -733,30 +893,37 @@ function wire(start,end,color,bow,width){
 }
 function threads(){
   const p=dragPhoto||focusItem
-  let out='<g stroke-linecap="round" opacity=".78" data-links="related">'
-  if(level!=="index")for(const [a,b] of connections){
-    out+=wire(a,b,"var(--outline)",dragPhoto?6:Math.min(30,dist(a,b)*.09),1.25)
+  const cut=flat?[0,lastCut()?78:0]:[O.x+(mobile?14:21),O.y+23]
+  let out='<defs><clipPath id="viewport-crop"><rect x="'+cut[0]+'" y="'+cut[1]+'" width="'+W+'" height="'+H+'"/></clipPath></defs>'
+  out+='<g clip-path="url(#viewport-crop)" stroke-linecap="round" opacity=".85" data-links="related">'
+
+  if(flat||level!=="index")for(const [a,b,bridge] of connections){
+    const path=wire(a,b,"var(--outline)",flat?0:dragPhoto?6:Math.min(30,dist(a,b)*.09),flat&&level==="index" ? .8:1.25)
+    out+=bridge?'<g stroke-dasharray="4 4">'+path+'</g>':path
   }
-  out+='</g><g stroke-dasharray="4 4" opacity=".8" data-links="beyond">'
+  out+='</g><g stroke-dasharray="4 4" opacity=".8" data-links="beyond" clip-path="url(#viewport-crop)">'
   for(const q of guides){
     if(q.from)out+=wire(q.from,q,"var(--outline)",0,1.1)
   }
   out+="</g>"
-  if(!p || level==="index"){$("lines").innerHTML=out;return}
+  if(flat||!p || level==="index"){$("lines").innerHTML=out;return}
   const speed=clamp(Math.hypot(p.vx,p.vy)*.002,0,1)
-  for(const d of dirs){
-    const a=axes[d],u=at(a.key,d,p.r.v[a.key])
+  for(const a of basis(axes.x,axes.y).terms){
+    if(a.weight<.025)continue
+    const u=(p.r.v[a.key]-fields[a.key].start)*a.u
     if(u<0||u>a.length-tab)continue
     const start=projected(a,u)
     const x=start.x-p.x,y=start.y-p.y
     const q=Math.max(1,Math.abs(2*x/p.w),Math.abs(2*y/p.h))
     const end={x:p.x+x/q,y:p.y+y/q}
-    out+=wire(start,end,ink(a.key),dragPhoto?1:21*(1-speed),1.4)
-    out+=circle(end,mobile?3:4,ink(a.key))
+    out+='<g opacity="'+fr(Math.sqrt(a.weight))+'">'+wire(start,end,ink(a.key),dragPhoto?1:21*(1-speed),1.4)
+    out+=circle(end,mobile?3:4,ink(a.key))+'</g>'
   }
   $("lines").innerHTML=out
 }
 function display(){
+  stage.classList.toggle("flat",flat)
+  stage.classList.toggle("cut-map",flat&&!!lastCut())
   stage.dataset.level=level
   stage.dataset.x=current("x");stage.dataset.y=current("y")
   stage.dataset.zoom=zoom.toFixed(3)
@@ -770,6 +937,12 @@ function invalidate(){
 function request(){dirty=true;invalidate()}
 function tick(time) {
   raf=0
+  if(travel){
+    const t=clamp((time-travel.start)/1150,0,1)
+    cam={x:mix(travel.from.x,travel.to.x,ease(t)),y:mix(travel.from.y,travel.to.y,ease(t))}
+    if(t>=1)travel=null
+    dirty=true
+  }
   if(dirty){dirty=false;display()}
   let moving=false
   const dt=clamp((time-previous)/1000,.006,.04)
@@ -800,28 +973,48 @@ function tick(time) {
         }else moving=true
       }
     }
-    const lean=(p.r.id%2?1:-1)*(1+p.r.id%3)*.54
+    const arrival=p.born?ease(clamp((time-p.born)/300,0,1)):1
+    if(p.born){
+      p.el.style.opacity=arrival*(pending&&!p.items.some(r=>matches(r,pending.k,pending.values)) ? .23:1)
+      if(arrival===1)p.born=null
+      else moving=true
+    }
+    const lean=(p.r.id%2?1:-1)*(1+p.r.id%3)*(flat ? .18:.54)
     const tilt=level==="print"?lean+(p===dragPhoto?2.4:clamp(-p.vx*.003,-4,4)):0
-    p.el.style.transform="translate3d("+px(p.x-p.w/2)+","+px(p.y-p.h/2)+",0) rotate("+fr(tilt)+"deg)"
+    p.el.style.transform="translate3d("+px(p.x-p.w/2)+","+px(p.y-p.h/2)+",0) rotate("+fr(tilt)+"deg) scale("+(.6+.4*arrival)+")"
   }
+  departures(time)
   threads()
-  if(moving)invalidate()
+  if(moving||leaving.size||travel)invalidate()
 }
 function phaseAt(next){
-  zoom=clamp(next,.025,6.5)
+  zoom=flat?clamp(next,.092,mobile?1.65:2.05):clamp(next,.025,6.5)
   phase()
 }
 function zoomAt(p,factor,direction){
   if(!Number.isFinite(factor)||factor<=0)return
   clearBrush()
-  const targets=direction?[direction]:dirs
+  if(flat){
+    const old=pitch()
+    phaseAt(zoom*factor)
+    const step=pitch()
+    cam.x+=(p.x-W/2)*(1/old.x-1/step.x)
+    cam.y+=(p.y-(H+(lastCut()?78:0))/2)*(1/old.y-1/step.y)
+    request();return
+  }
+  if(!direction){
+    const old=zoom
+    phaseAt(zoom*factor)
+    moveBasis((p.x-O.x)*(1-zoom/old),(p.y-O.y)*(1-zoom/old))
+    request();return
+  }
+  const targets=[direction]
   const fixes=targets.map(d=>{
     const a=axis(d),k=a.key
     const coord=along(a,p)
     return {k,d,coord,value:valueAt(k,d,coord)}
   })
-  if(!direction)phaseAt(zoom*factor)
-  else {
+  {
     const f=fields[current(direction)]
     f.power=clamp(f.power*factor,.025,12)
   }
@@ -833,20 +1026,27 @@ function zoomAt(p,factor,direction){
 }
 function pan(byX,byY,only){
   clearBrush()
-  for(const d of only?[only]:dirs){
+  if(flat){
+    const s=pitch()
+    cam.x-=byX/s.x;cam.y-=byY/s.y
+    request();return
+  }
+  if(!only){moveBasis(byX,byY);request();return}
+  for(const d of [only]){
     const a=axis(d),k=a.key
     fields[k].start-=(byX*a.dx+byY*a.dy)/unit(k,d)
     bound(k,d)
   }
   request()
 }
-const centerPoint=()=>({x:(O.x+W)/2,y:(O.y+H)/2})
+const centerPoint=()=>flat?{x:W/2,y:(H+(lastCut()?78:0))/2}:{x:(O.x+W)/2,y:(O.y+H)/2}
 $("plus").onclick=()=>zoomAt(centerPoint(),1.35)
 $("minus").onclick=()=>zoomAt(centerPoint(),1/1.35)
-$("zoom").onclick=()=>zoomAt(centerPoint(),1/zoom)
+$("zoom").onclick=()=>flat?frameMap():zoomAt(centerPoint(),1/zoom)
 $("home").onclick=reset
 $("empty").onclick=()=>{if(!rowsInView.length){filters={};refresh()}const r=rows[chosen]||rowsInView.find(r=>r.id===lastViewed)||rowsInView[0]
-  if(r){for(const k in fields)fields[k].float=null;center(r);request()}}
+  if(flat&&r)focusMap(r.id)
+  else if(r){for(const k in fields)fields[k].float=null;center(r);request()}}
 // Use Pointer Events for a pen, mouse and fingers. Gesture capture belongs to
 // the drawing surface only, leaving page scrolling and browser zoom elsewhere.
 const fingers=new Map()
@@ -982,7 +1182,7 @@ function change(e){
   }else if(g.type==="slice"&&pending)floating(p)
   g.last=p
 }
-const snapDir=angle=>Math.abs(angle)<.18?"x":Math.abs(angle-HALF)<.18?"y":null
+const snapDir=angle=>Math.abs(angle)<snapAngle?"x":Math.abs(angle-HALF)<snapAngle?"y":null
 function tap(g,e){
   const {k,type,d,obj,a}=g
   if(type==="promote")promote(d,k)
@@ -1041,6 +1241,7 @@ stage.addEventListener("click",e=>{
   }
 })
 stage.addEventListener("wheel",e=>{
+  interrupt()
   if(e.metaKey||e.altKey||grab||swipe||safariScale)return
   e.preventDefault()
   const p=local(e),hit=under(e)
@@ -1076,6 +1277,7 @@ for(const name of ["gesturestart","gesturechange","gestureend"]){
 }
 document.addEventListener("keydown",e=>{
   if($("picker").open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,textarea,select"))return
+  if(e.target!==$("walk")||e.key==="Escape")interrupt()
   if(e.key==="/"){
     e.preventDefault();e.stopImmediatePropagation();index();return
   }

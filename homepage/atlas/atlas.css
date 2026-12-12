@@ -150,3 +150,30 @@
 #directions button:is(:hover,:focus-visible) {color:var(--berry)}
 #category[hidden] {display:none}
 #category[hidden]+#prev {margin-left:auto}
+
+#stage.flat #window {clip-path:inset(0)}
+#stage.flat.cut-map #window {clip-path:inset(78px 0 0)}
+#stage.flat:not(.cut-map) #origin,#controls [hidden] {display:none}
+.plate.departing,.plate.departing *{pointer-events:none!important}
+#controls [aria-pressed=true]{color:var(--berry);background:var(--soft)}
+#controls #tiles,#controls #walk{gap:4px}
+#controls #tiles {margin-left:5px}
+#controls #walk:disabled{opacity:.42;cursor:default}
+#stage.flat .face {min-height:0}
+#stage.flat .cover-type {font-size:clamp(7px,var(--title),22px);overflow:hidden;white-space:nowrap}
+#stage.flat .plate {box-shadow:none}
+@media(max-width:540px) {
+ #controls {padding:0 5px;justify-content:space-between}
+ #controls button {padding:0 4px;min-width:38px}
+ #controls #tiles {margin-left:0}
+ #controls #filter {margin-right:0}
+ #controls:has(#walk:not([hidden])) #count {display:none}
+}
+@media(max-width:410px) {
+ #controls:has(#walk:not([hidden])) #tiles span {display:none}
+ #controls #walk {font-size:12px;gap:1px}
+}
+@media(max-width:365px){
+ #controls button {min-width:33px}
+ #controls #walk span {display:none}
+}
