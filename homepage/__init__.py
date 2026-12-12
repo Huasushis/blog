@@ -1,4 +1,6 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
+from datetime import datetime
+from itertools import groupby, islice
 from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
@@ -6,7 +8,7 @@ from bs4 import BeautifulSoup
 
 SECTIONS = {
     "": ("首页", "house"), "Blog": ("文章", "book-open"), "Muse": ("Muse", "feather-pointed"),
-    "Topics": ("主题", "tags"), "Archive": ("高中归档", "box-archive"), "About": ("关于", "user"),
+    "Topics": ("主题", "tags"), "Archive": ("归档", "box-archive"), "About": ("关于", "user"),
 }
 SEARCH = '<a class="tool" href="/Search/" title="搜索" aria-label="搜索">{}</a>'
 
@@ -49,7 +51,7 @@ def page(title, path, mast, body, *, meta="", kind=""):
 <link rel="icon" href="/assets/favicon.ico">{meta}
 <script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
 <script defer src="/assets/site.js"></script></head><body class="{kind}">
-{navigation(section)}<main><div class="sky"><div class="mast">{mast}</div></div>
+{navigation("" if section == "Page" else section)}<main><div class="sky"><div class="mast">{mast}</div></div>
 <div class="wrap">{body}</div></main>
 <footer><span>© Huasushis</span><span>建于乙巳年岁除</span>
 <a class="tool" aria-label="GitHub" title="GitHub" href="https://github.com/Huasushis">{icon("github")}</a>
@@ -59,14 +61,16 @@ def page(title, path, mast, body, *, meta="", kind=""):
 
 
 def post_card(post):
-    name, _ = SECTIONS[post["section"]]
-    stamp = post['date'][:10]
-    draft = ' · 草稿' if post["draft"] else ''
-    pin = icon("bookmark") if post["pinned"] else ""
+    name = e(post.get("packTitle") or SECTIONS[post["section"]][0])
+    stamp = post["date"][:10]
+    draft = ' · 草稿' if post.get("draft") else ''
+    pin = icon("bookmark") if post.get("pinned") and not post.get("pack") else ""
+    description = f'<p>{e(post["description"])}</p>' if post.get("description") else ""
+    category = f'<span class="category">{e(post["category"])}</span>' if not post.get("pack") else ""
+    tail = picture(post) if post.get("cover") else category
     return f"""<a class="post surface {post['section']}" href="{e(post['url'])}">
 <div class="post-meta"><time>{pin}{stamp}</time><strong>{name}{draft}</strong></div>
-<div class="summary"><h2>{e(post['title'])} {icon("arrow-up-right-from-square")}</h2>
-<p>{e(post['description'])}</p></div><span class="category">{e(post['category'])}</span></a>"""
+<div class="summary"><h2>{e(post['title'])} {icon("arrow-up-right-from-square")}</h2>{description}</div>{tail}</a>"""
 
 
 def collection(posts):
@@ -74,7 +78,7 @@ def collection(posts):
 
 
 def picture(post, eager=False):
-    src = post["cover"]
+    src = post.get("cover")
     if not src:
         return f'<div class="thumb blank">{icon("pen-nib")}</div>'
     loading = 'eager' if eager else 'lazy'
@@ -82,57 +86,113 @@ def picture(post, eager=False):
             'decoding="async"></div>')
 
 
-def archive_card(post, eager=False):
+def archive_card(post, eager=False, show_section=False):
+    label = ""
+    if show_section:
+        label = " · " + e(post.get("packTitle") or SECTIONS[post["section"]][0])
+    if post.get("draft"):
+        label += " · 草稿"
     return f"""<a class="album surface" href="{e(post['url'])}" data-year="{post['date'][:4]}" data-month="{post['date'][:7]}">
-{picture(post, eager)}<div><time>{post['date'][:10]}</time><h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
+{picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
 
 
-def render_indexes(site, posts, archive):
+def stream(posts):
+    """Keep the reading order. Only fold consecutive illustrated entries into a strip."""
+    parts = []
+    for illustrated, group in groupby(posts, lambda p: bool(p.get("cover")) and not p.get("pinned")):
+        entries = list(group)
+        if not illustrated or len(entries) < 3:
+            parts.extend(post_card(p) for p in entries)
+            continue
+        key = f"shelf-{len(parts)}"
+        controls = button("chevron-left", "上一组", f'data-turn="-1" aria-controls="{key}"')
+        controls += button("chevron-right", "下一组", f'data-turn="1" aria-controls="{key}"')
+        cards = "".join(archive_card(p, i < 3, True) for i, p in enumerate(entries))
+        parts.append(f'<div class="film"><div class="tools">{controls}</div>'
+                     f'<div class="shelf" id="{key}" tabindex="0">{cards}</div></div>')
+    return '<div class="posts">' + "".join(parts) + '</div>'
+
+
+def years(entries):
+    values = sorted({p["date"][:4] for p in entries})
+    return values[0] if len(values) == 1 else f"{values[0]} — {values[-1]}"
+
+
+def directory(groups, manifest):
+    rows = []
+    for slug, entries in groups.items():
+        title = e(manifest[slug]["title"])
+        pictures = list(islice((picture(p) for p in entries if p.get("cover")), 3))
+        rows.append(f"""<a class="post pack" href="/Archive/{slug}/">
+<div class="post-meta"><time>{years(entries)}</time><strong>{len(entries)} 篇</strong></div>
+<div class="summary"><h2>{title} {icon("arrow-right")}</h2></div>
+<div class="samples">{''.join(pictures)}</div></a>""")
+    return '<div class="posts">' + "".join(rows) + '</div>' if rows else '<p>暂无归档</p>'
+
+
+def render_indexes(site, posts, archive, manifest):
     def save(key, title, mast, body, kind="", meta=""):
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(page(title, f"/{key}/" if key else "/", mast, body,
                                meta=meta, kind=kind), encoding="utf-8")
 
-    entries = [p for p in archive if not p['url'].endswith('/about/')]
-    cards = ''.join(archive_card(p, i < 3) for i, p in enumerate(entries[:12]))
-    prev = button("chevron-left", "上一组", 'data-turn="-1" aria-controls="shelf"')
-    nxt = button("chevron-right", "下一组", 'data-turn="1" aria-controls="shelf"')
-    shelf = f"""<section aria-label="高中归档"><div class="strip">
-<h2>高中归档</h2>
-<a class="action" href="/Archive/">全部 {len(entries)} 篇 {icon('arrow-right')}</a>
-<div class="tools">{prev}{nxt}</div></div>
-<div class="shelf" id="shelf" tabindex="0">{cards}</div></section>""" if entries else ""
+    entries = [p for p in posts + archive if p.get("pack") and not p.get("packAbout")]
+    entries.sort(key=lambda p: datetime.fromisoformat(p["date"].replace("Z", "+00:00")), reverse=True)
+    groups = {}
+    for item in entries:
+        groups.setdefault(item["pack"], []).append(item)
+    posts = [p for p in posts if not p.get("pack")]
     original = BeautifulSoup((site/"index.html").read_text(encoding="utf-8"), "html.parser")
     info = ''.join(map(str,original.select('head meta[name="description"], head meta[property], head meta[name^="twitter"]')))
     intro = """<div><h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>
 <div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
 <figure class="mast-art"><img class="seal" src="/assets/home-mark.png" width="140" height="140" alt=""></figure>"""
-    news = f'<div class="strip"><h2>最近更新</h2><a class="action" href="/Topics/">按主题 {icon("arrow-right")}</a></div>'
-    save("", "新子文鉴", intro, news + collection(posts[:4]) + shelf, "home", info)
+    ordered = posts + entries
+    size = 8
+    pages = max(1, (len(ordered) + size - 1) // size)
+    for number in range(1, pages + 1):
+        key = "" if number == 1 else f"Page/{number}"
+        current = ordered[(number - 1)*size:number*size]
+        heading = "最近发布" if number == 1 else "往期文章"
+        news = f'<div class="strip"><h2>{heading}</h2><a class="action" href="/Topics/">按主题 {icon("arrow-right")}</a></div>'
+        pager = []
+        if number > 1:
+            href = "/" if number == 2 else f"/Page/{number-1}/"
+            pager.append(f'<a class="action" rel="prev" href="{href}">{icon("arrow-left")} 上一页</a>')
+        if pages > 1:
+            pager.append(f'<span>{number} / {pages}</span>')
+        if number < pages:
+            pager.append(f'<a class="action" rel="next" href="/Page/{number+1}/">下一页 {icon("arrow-right")}</a>')
+        body = news + stream(current) + '<div class="pager">' + ''.join(pager) + '</div>'
+        save(key, "新子文鉴" if not key else f"第 {number} 页 · 新子文鉴", intro, body, "home", info)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
         save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))
     topics = sorted({p["category"] for p in posts} | {t for p in posts for t in p["tags"]})
-    shortcuts, groups = [], []
+    shortcuts, topics_html = [], []
     for i, topic in enumerate(topics):
         subset = [p for p in posts if p["category"] == topic or topic in p["tags"]]
         shortcuts.append(f'<a class="action" href="#t{i}">{icon("hashtag")}{e(topic)} · {len(subset)}</a>')
-        groups.append(f'<section id="t{i}"><h2>{e(topic)}</h2>{collection(subset)}</section>')
-    save("Topics", "主题", "<h1>主题</h1>", '<div class="choices surface">'+''.join(shortcuts)+'</div>'+''.join(groups))
-    if entries:
+        topics_html.append(f'<section id="t{i}"><h2>{e(topic)}</h2>{collection(subset)}</section>')
+    save("Topics", "主题", "<h1>主题</h1>", '<div class="choices surface">'+''.join(shortcuts)+'</div>'+''.join(topics_html))
+    save("Archive", "归档", "<h1>归档</h1>", directory(groups, manifest))
+    for slug, entries in groups.items():
+        spec = manifest[slug]
+        title = spec["title"]
         choices = ''.join(f'<button data-year="{year}" aria-pressed="{str(not year).lower()}">{year or "全部"}</button>'
                           for year in ["", *sorted({p["date"][:4] for p in entries}, reverse=True)])
         months = sorted({p["date"][:7] for p in entries}, reverse=True)
         options = ''.join(f'<option value="{m}">{m.replace("-", " 年 ")} 月</option>' for m in months)
+        about = f'<a class="action" href="{e(spec["about"])}">{icon("user")}当时的 About</a>' if spec.get("about") else ""
         toolbar = f"""<div class="choices surface">{choices}
 <select id="month" aria-label="按月查看"><option value="">全部月份</option>{options}</select>
-<a class="action" href="/Archive/high-school/about/">{icon('user')}当时的 About</a>
-<a class="action" href="/Search/?scope=Archive">{icon('magnifying-glass')}搜旧文</a></div>"""
+{about}<a class="action" href="/Search/?scope=pack-{slug}">{icon('magnifying-glass')}搜本组</a></div>"""
         grid = ''.join(archive_card(p, i < 3) for i,p in enumerate(entries))
-        save("Archive","高中归档",f"<h1>高中归档</h1><p>2023 — 2024　·　{len(entries)} 篇</p>",
-             toolbar+f'<div class="grid">{grid}</div>')
+        mast = f'<h1>{e(title)}</h1><p>{years(entries)}　·　{len(entries)} 篇</p>'
+        save(f"Archive/{slug}", title + " · 归档", mast, toolbar+f'<div class="grid">{grid}</div>')
     options = ''.join(f'<option value="{k}">{SECTIONS[k][0]}</option>' for k in ["Blog","Muse","Archive"])
+    options += ''.join(f'<option value="pack-{slug}">↳ {e(manifest[slug]["title"])}</option>' for slug in groups)
     save("Search", "搜索", "<h1>搜索</h1>", f"""<div class="search surface"><div class="field">
 {icon("magnifying-glass")}<input id="query" type="text" role="searchbox" autocomplete="off" aria-label="搜索全文" placeholder="搜索标题或正文">
 {button("xmark","清除搜索",'id="clear"')}<select id="scope" aria-label="搜索范围"><option value="">全部</option>{options}</select></div>
@@ -155,7 +215,7 @@ def render_reader(source, path, record=None):
             time.attrs.pop("data-geo", None)
             time["data-place"] = record["place"] if record else ""
             time["data-timezone"] = record["timezone"] if record else "Asia/Shanghai"
-        for tag in area.select(".created-date-wrapper,.draft-banner"):
+        for tag in area.select(".created-date-wrapper,.draft-banner,img[data-cover]"):
             tag.decompose()
         title = area.select_one("h1,h2")
         display_title = title.get_text(strip=True) if title and not soup.select_one(".paper") else soup.title.get_text(strip=True)
@@ -175,11 +235,16 @@ def render_reader(source, path, record=None):
         if not archived:
             zone = e(record["timezone"])
             clock = f'<time class="article-date created-date" data-place="{location}" data-timezone="{zone}" datetime="{e(stamp)}">{stamp[:10]}</time>'
-        mast = f'<h1>{e(title)}</h1><div class="byline"><a href="/{section}/">{icon("folder-open")}{category}</a><span>{icon("calendar-days")}{clock}</span></div>'
+        parent = f"/{section}/"
+        if record.get("pack"):
+            parent = f'/Archive/{record["pack"]}/'
+            category = e(record["packTitle"])
+        mast = f'<h1>{e(title)}</h1><div class="byline"><a href="{parent}">{icon("folder-open")}{category}</a><span>{icon("calendar-days")}{clock}</span></div>'
         if record.get("draft"):
             mast += '<span class="draft-banner">草稿预览</span>'
         if record.get("cover"):
-            content = f'<img class="original" src="{e(record["cover"])}" alt="{e(title)}原封面">' + content
+            alt = title + "原封面" if archived else record.get("coverAlt", "")
+            content = f'<img class="original" data-cover src="{e(record["cover"])}" alt="{e(alt)}">' + content
     else:
         title = display_title
         mast = f'<h1>{e(title)}</h1>'

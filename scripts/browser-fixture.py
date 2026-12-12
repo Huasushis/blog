@@ -45,3 +45,27 @@ title: Markdown 排版验收（仅 CI）
     from homepage import render_reader
     output = root / "_site/BrowserCheck/index.html"
     output.write_text(render_reader(output.read_text(encoding="utf-8"), "/BrowserCheck/"), encoding="utf-8")
+
+# Only the browser review copy contains these permutations. Reuse actual URLs,
+# periods and paired images. No hypothetical posts go into the website or RSS.
+import json
+from homepage import collection, directory, stream
+
+site = root / "_site"
+all_entries = json.loads((site / "search.json").read_text(encoding="utf-8"))
+recent = [p for p in all_entries if not p.get("pack")]
+old = [p for p in all_entries if p.get("pack") and not p.get("packAbout")]
+photos = [p for p in old if p.get("cover")]
+plain = next(p for p in old if not p.get("cover"))
+mixed = [recent[0], photos[0], recent[1], *photos[1:4], plain, photos[10]]
+mixed = [dict(p, section="Blog", category="游记" if "游记" in p["title"] else p["category"],
+              pack=None, packTitle=None) if p.get("pack") else p for p in mixed]
+examples = {
+    "rows": collection((recent + old)[:8]),
+    "sample-rows": collection(mixed),
+    "sample-film": stream(mixed),
+    "packs": directory({"current": recent, "later": [p for p in old if p["date"].startswith("2024")],
+                        "early": [p for p in old if p["date"].startswith("2023")]},
+                       {"current":{"title":"大学"}, "later":{"title":"高中 · 下"}, "early":{"title":"高中 · 上"}}),
+}
+(site / "BrowserCheck" / "examples.json").write_text(json.dumps(examples, ensure_ascii=False), encoding="utf-8")

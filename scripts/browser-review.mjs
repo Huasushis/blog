@@ -1,6 +1,6 @@
 import { atlasReview } from "./browser-atlas.mjs"
 import assert from "node:assert/strict"
-import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
+import { output, startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
 
 const report = { started: new Date().toISOString(), commit: process.env.GITHUB_SHA, groups: [] }
 const site = await startSite("_site")
@@ -55,10 +55,10 @@ async function review(label, viewport) {
     }))
     assert(image.ok && image.fit === "cover" && image.title.includes("省选游记"))
     await page.locator('[data-turn="1"]').click()
-    await page.waitForFunction(() => document.querySelector("#shelf").scrollLeft > 24)
+    await page.waitForFunction(() => document.querySelector(".shelf").scrollLeft > 24)
     await pause(600)
     await page.locator('[data-turn="-1"]').click()
-    await page.waitForFunction(() => document.querySelector("#shelf").scrollLeft < 2)
+    await page.waitForFunction(() => document.querySelector(".shelf").scrollLeft < 2)
     await page.locator("#theme").click()
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark")
     await pause(500)
@@ -81,7 +81,36 @@ async function review(label, viewport) {
       return covers[0]
     }
     result.homeCover=await checkCovers(".shelf .thumb img")
+    const data = await (await page.request.get(site.origin+"/BrowserCheck/examples.json")).json()
+    const sample = async name => {
+      await page.locator(".posts").evaluate((el,html)=>{el.outerHTML=html},data[name])
+      await page.locator(".posts img").evaluateAll(images=>Promise.all(images.map(img=>{img.loading="eager";return img.decode()})))
+      await pause(220)
+      await noPageOverflow(page)
+      await page.screenshot({path:output+"/layout-"+name+"-"+label+".png",fullPage:true})
+    }
+    assert.equal(await page.locator(".posts a").count(),8)
+    assert.equal(await page.locator("a[rel=next]").getAttribute("href"),"/Page/2/")
+    await sample("rows")
+    await sample("sample-rows")
+    await checkCovers(".post>.thumb img")
+    await sample("sample-film")
+    await page.evaluate(()=>document.documentElement.style.setProperty("--teal","var(--muted)"))
+    await screenshot(page,"layout-neutral-"+label)
+    await page.evaluate(()=>document.documentElement.style.removeProperty("--teal"))
+    await page.locator("a[rel=next]").click()
+    await checkShell()
+    assert.equal(await page.locator(".posts a").count(),8)
+    assert.equal(await page.locator("a[rel=prev]").getAttribute("href"),"/")
     await page.locator('#menu a[href="/Archive/"]').click()
+    await checkShell()
+    await screenshot(page,"blog-directory-"+label)
+    const pack=page.locator('.pack[href="/Archive/high-school/"]')
+    assert.match(await pack.innerText(), /127 篇/)
+    const original=await page.locator(".posts").evaluate(el=>el.outerHTML)
+    await sample("packs")
+    await page.locator(".posts").evaluate((el,html)=>{el.outerHTML=html},original)
+    await pack.click()
     await checkShell()
     await screenshot(page, "blog-grid-" + label)
     assert.equal(await page.locator(".grid .album").count(),127)
@@ -123,6 +152,12 @@ async function review(label, viewport) {
         const old=page.locator('article .marginnote img[src="/assets/hs-avatar.jpg"]')
         await old.evaluate(img=>img.decode())
         assert.equal(await old.count(),1)
+        if (label === "mobile") {
+          for (const pic of [old,avatar]) {
+            assert.equal(await pic.evaluate(img=>getComputedStyle(img.closest(".marginnote")).backgroundColor),"rgba(0, 0, 0, 0)")
+          }
+        }
+        await page.screenshot({path:output+"/about-full-"+label+".png",fullPage:true})
         result.about={portrait,background:nav.background}
         await page.evaluate(()=>document.documentElement.style.setProperty("--beige-0","#f8f4e6"))
         await screenshot(page,"blog-About-warm-"+label)
@@ -140,6 +175,8 @@ async function review(label, viewport) {
     await page.locator(`#search-results a[href="${article}"]`).waitFor()
     await page.locator("#query").fill("省选")
     await page.locator("#scope").selectOption("Archive")
+    await page.locator('#search-results a').filter({ hasText: "2024 省选游记" }).waitFor()
+    await page.locator("#scope").selectOption("pack-high-school")
     await page.locator('#search-results a').filter({ hasText: "2024 省选游记" }).waitFor()
     await screenshot(page, `blog-search-${label}`)
     await page.getByRole("button", { name: "清除搜索" }).click()

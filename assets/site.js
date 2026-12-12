@@ -33,12 +33,12 @@
   const observer = new IntersectionObserver(([entry]) => up.hidden = entry.isIntersecting);
   observer.observe(find(".sky"));
 
-  const shelf = find("#shelf");
-  if (shelf) {
-    const buttons = [...document.querySelectorAll("[data-turn]")];
+  for (const shelf of document.querySelectorAll(".shelf")) {
+    const buttons = [...shelf.parentElement.querySelectorAll("[data-turn]")];
     let frame = 0;
     function sync() {
       frame = 0;
+      buttons[0].parentElement.hidden = shelf.scrollWidth <= shelf.clientWidth + 2;
       buttons[0].disabled = shelf.scrollLeft < 2;
       buttons[1].disabled = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2;
     }
@@ -55,6 +55,10 @@
   }
   const filters = [...document.querySelectorAll("button[data-year]")];
   function filter() {
+    if (location.pathname === "/Archive/" && /^#\d{4}(-\d{2})?$/.test(location.hash)) {
+      location.replace("/Archive/high-school/" + location.hash);
+      return;
+    }
     if (!filters.length) return;
     const month = find("#month"), hash = location.hash.slice(1);
     month.value = [...month.options].some(o => o.value === hash) ? hash : "";
@@ -89,7 +93,8 @@
     }
     history.replaceState(null, "", url);
     const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const matched = catalog.filter(p => (!scope.value || p.section === scope.value) &&
+    const matched = catalog.filter(p => (!scope.value ||
+      (p.pack ? scope.value === "Archive" || scope.value === "pack-" + p.pack : p.section === scope.value)) &&
       terms.every(t => p.index.includes(t)));
     const fragment = document.createDocumentFragment();
     for (const p of matched) {
@@ -103,7 +108,7 @@
         a.append(img);
       } else a.append(icon(p.section === "Muse" ? "feather-pointed" : "book-open"));
       text.textContent = p.title;
-      small.textContent = p.date.slice(0,10) + " · " + p.category;
+      small.textContent = p.date.slice(0,10) + " · " + (p.packTitle || p.category);
       text.append(small);
       a.append(text, icon("arrow-right"));
       fragment.append(a);
@@ -116,7 +121,7 @@
   scope.addEventListener("change", search);
   status.textContent = "搜索索引加载中…";
   fetch("/search.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
-    catalog = data.map(p => ({...p, index:[p.title,p.description,p.text,p.category,...(p.tags||[])].join(" ").toLowerCase()}));
+    catalog = data.map(p => ({...p, index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.tags||[])].join(" ").toLowerCase()}));
     search();
   }).catch(() => status.textContent = "搜索索引加载失败，请刷新重试。");
 })();

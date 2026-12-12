@@ -9,6 +9,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from homepage import archives
 from homepage import render_indexes, render_reader, render_legacy
 import yaml
 from bs4 import BeautifulSoup
@@ -142,9 +143,25 @@ def build_markdown(site):
         destination.write_text(page, encoding="utf-8")
 
 
+def add_cover(post, source, data, site):
+    cover = data.get("cover")
+    if not cover:
+        return
+    if not isinstance(cover, str) or not cover.startswith("assets/") or "\\" in cover or ".." in cover.split("/"):
+        raise ValueError(f"头图路径应在本篇的 assets/ 目录内 — {source}")
+    image = source.parent / cover
+    relative = image.relative_to("content")
+    if (not image.resolve().is_relative_to(source.parent.resolve() / "assets")
+            or image.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
+            or not image.is_file() or not (site / relative).is_file() or not asset_visible(image)):
+        raise ValueError(f"头图不可用 — {image}")
+    post.update(cover="/" + quote(relative.as_posix()), coverAlt=str(data.get("cover_alt") or ""))
+
+
 def finalize(site):
     prune_unpublished(site)
     build_markdown(site)
+    manifest, members = archives.load()
     posts = []
     for section in ("Blog", "Muse"):
         sources = sorted(Path("content", section).glob("*/index.*"))
@@ -171,6 +188,8 @@ def finalize(site):
                         pinned=bool(data.get("pinned", False)), draft=bool(data.get("draft", False)))
             post["place"] = str(data.get("place") or "")
             post["timezone"] = str(data.get("timezone") or "Asia/Shanghai")
+            add_cover(post, source, data, site)
+            archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
             raw = target.read_text(encoding="utf-8")
             rendered = render_reader(raw, post["url"], post)
             soup = BeautifulSoup(rendered, "html.parser")
@@ -183,10 +202,12 @@ def finalize(site):
     posts.sort(key=lambda p: (p["pinned"],stamp(p["date"]),p["url"]),reverse=True)
     archive_path = Path("homepage/archived-posts.json")
     archive = json.loads(archive_path.read_text(encoding="utf-8")) if archive_path.exists() and Path("content/Archive/high-school").exists() else []
+    for item in archive:
+        archives.assign(item, "high-school", manifest)
     catalog = posts + archive
     (site/"search.json").write_text(json.dumps(catalog,ensure_ascii=False),encoding="utf-8")
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")
-    render_indexes(site,posts,archive)
+    render_indexes(site, posts, archive, manifest)
     render_legacy(site,archive)
     # Isolated experiment. Never link it into published indexes or include drafts.
     if PREVIEW:

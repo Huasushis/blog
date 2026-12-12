@@ -12,7 +12,7 @@ from homepage import page, icon
 HERE = Path(__file__).parent
 # Restored from category links and article:tag in the 127 original Hexo posts.
 TAXONOMY = json.loads((HERE / "taxonomy.json").read_text(encoding="utf8"))
-SECTIONS = {"Blog": "文章", "Muse": "Muse", "Archive": "高中归档"}
+SECTIONS = {"Blog": "文章", "Muse": "Muse", "Archive": "归档"}
 
 
 def tokens(text):
@@ -114,16 +114,16 @@ def similarities(rows, bodies):
 def catalog_rows(catalog):
     rows, bodies = [], []
     for post in catalog:
-        if post.get("draft") or post["url"].endswith("/about/"):
+        if post.get("draft") or post.get("packAbout"):
             continue
         kind, tags = post["category"], post.get("tags", [])
-        if post["section"] == "Archive":
+        if post["url"].startswith("/Archive/high-school/"):
             key = unquote(post["url"]).removeprefix("/Archive/high-school")
             kind, tags = TAXONOMY.get(key, (kind, tags))
         text = " ".join(post.get("text", "").split())
         cover = post.get("cover") or ""
-        thumb = "thumbs/" + Path(cover).name + ".webp" if cover else ""
-        rows.append(dict(title=post["title"], date=post["date"][:10], section=SECTIONS[post["section"]],
+        thumb = "thumbs/" + Path(cover).name + ".webp" if cover.startswith("/Archive/high-school/") else ""
+        rows.append(dict(title=post["title"], date=post["date"][:10], section=post["packTitle"] + "归档" if post.get("pack") else SECTIONS[post["section"]],
                          url=post["url"], tags=tags, kind=kind, size=len(re.sub(r"\s+", "", text)),
                          excerpt=(post.get("description") or text)[:160], cover=cover,
                          thumb=thumb if thumb and (HERE / thumb).is_file() else cover))

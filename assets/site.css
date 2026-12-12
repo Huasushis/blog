@@ -24,7 +24,7 @@
   --beige-4: #c6ba93;
 
   --canvas:var(--beige-0); --paper:var(--beige-0); --soft:var(--beige-1); --edge:var(--beige-25);
-  --accent:#b12d6c; --link:var(--accent); --tint:var(--beige-2); --ink:var(--gray-10); --muted:var(--gray-55);
+  --teal:#15777b; --accent:#b12d6c; --link:var(--accent); --tint:var(--beige-2); --ink:var(--gray-10); --muted:var(--gray-55);
   --header:64px; --gap:24px; --max:1080px; --gutter:clamp(24px,4.5vw,72px);
   --mono:Menlo,"Cascadia Mono",Consolas,monospace;
   color-scheme:light; color:var(--ink); background:var(--canvas);
@@ -33,7 +33,7 @@
 }
 [data-theme="dark"] {
   color-scheme:dark; --canvas:var(--gray-9); --paper:var(--gray-9); --soft:var(--gray-8);
-  --edge:#40404b; --ink:var(--gray-0); --accent:#f58b9f; --muted:#b9b9c5; --tint:var(--gray-7);
+  --teal:#76d6d6; --edge:#40404b; --ink:var(--gray-0); --accent:#f58b9f; --muted:#b9b9c5; --tint:var(--gray-7);
   --link:var(--accent);
 }
 * { box-sizing:border-box }
@@ -43,7 +43,7 @@ a { color:inherit; text-decoration:none }
 a,button,select,summary { cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
 button,input,select,summary { font:inherit; color:inherit }
 button,input,select { border:0; padding:0; background:none }
-:focus-visible { outline:3px solid var(--link); outline-offset:3px }
+:focus-visible { outline:3px solid var(--teal); outline-offset:3px }
 [hidden] { display:none!important }
 .icon,.ui-icon { display:inline-block; height:1em; width:1em; flex:none; background:currentColor; mask:var(--svg) center/contain no-repeat; vertical-align:-.13em }
 .ui-icon-close { --svg:url(/assets/icons/xmark.svg) }
@@ -113,8 +113,19 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .shelf::-webkit-scrollbar { display:none }
 .tools button:disabled { cursor:default; opacity:.36; transform:none }
 .album { min-width:0; scroll-snap-align:start; display:flex; flex-direction:column }
-.album .thumb { aspect-ratio:3/2; flex:none; width:100%; overflow:hidden; position:relative; background:var(--soft) }
+.thumb { aspect-ratio:3/2; flex:none; width:100%; overflow:hidden; position:relative; background:var(--soft) }
 .thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block }
+.post>.thumb,.samples .thumb { width:clamp(108px,12vw,156px) }
+.samples { display:flex; gap:8px }
+.post-meta time,.album time { color:var(--teal) }
+.pack .post-meta { align-self:center }
+.film { border-bottom:1px solid var(--edge); padding-block:12px }
+.film .tools { justify-content:end; height:auto; margin-bottom:8px; gap:8px }
+.film .tool { border:1px solid var(--edge) }
+.film .album>div:last-child { color:var(--muted); font-size:.8rem }
+.film h3 { color:var(--ink) }
+.pager { display:flex; gap:20px; align-items:center; justify-content:center; margin-top:28px; color:var(--muted); font-size:.87rem }
+.pager .action { color:var(--accent); background:none }
 .blank { display:grid; place-content:center; font-size:2.5rem; color:var(--muted) }
 .album>div:last-child { padding:11px 22px 3px 0; position:relative; flex:1 }
 .album h3 { margin-top:2px; font-size:1rem; overflow-wrap:anywhere }
@@ -129,7 +140,7 @@ footer span+span { margin-right:auto }
 .reader:not(:has(.has-sidenotes)) :is(main,footer) { max-width:850px }
 dialog { background:var(--paper); border:1px solid var(--edge); border-radius:9px; color:var(--ink) }
 .field { padding:5px 10px 5px 16px; border:1px solid var(--edge); background:var(--canvas); border-radius:6px }
-.field:focus-within { border-color:var(--link) }
+.field:focus-within { border-color:var(--teal) }
 .field input { width:100%; min-width:0 }
 .field input:focus { outline:none }
 .field select { appearance:none; background:var(--paper) url(/assets/icons/chevron-down.svg) no-repeat right 10px center/13px; padding:9px 30px 9px 10px; border-radius:9px; border:1px solid var(--edge) }
@@ -152,8 +163,11 @@ article blockquote,article .marginnote:not([id]) { display:block; background:var
 article img,article svg,article video,.note-content img { max-width:100%; height:auto }
 article img { cursor:zoom-in }
 article .marginnote img[src$="-avatar.jpg"] { display:block; width:96px; aspect-ratio:1; border-radius:50%; margin-bottom:10px }
-@media (min-width:365px) and (max-width:1199px) {
-  article .marginnote img[src$="/author-avatar.jpg"] { float:right; width:64px; margin:2px 0 2px 8px }
+@media (max-width:1199px) {
+  .paper article:has(img[src$="/author-avatar.jpg"]) .marginnote:not([id]) { padding:0; background:none; border:none; color:var(--ink); font-size:.94rem }
+  .paper article .marginnote:has(img[src$="-avatar.jpg"]) { float:right; width:64px; margin:4px 0 6px 12px; padding:0; background:none; border:none }
+  .paper article .marginnote img[src$="-avatar.jpg"] { width:64px; margin:0 }
+  .paper article .marginnote:has(img[src$="-avatar.jpg"]) p { margin:0 }
 }
 article>img.original { display:block; margin:auto; max-height:75vh; border-radius:10px }
 article iframe { width:100%; max-width:100%; border:0 }
@@ -168,7 +182,6 @@ article pre { padding:1em; border-radius:8px; tab-size:4 }
 .table-scroll thead,.table-scroll table:not(:has(thead)) tr:first-child { background:var(--soft); font-weight:600 }
 .table-scroll td p { margin:0 }
 .paper .marginnote[id] { display:none }
-article .marginnote:has(img[src$="-avatar.jpg"]) { display:flow-root }
 article .marginnote img[src$="/hs-avatar.jpg"] { margin:0 }
 .marginnote { font-size:.85rem; line-height:1.7; color:var(--muted) }
 .marginnote p { margin:.35em 0 }
@@ -223,6 +236,14 @@ dialog::backdrop { background:#13203388 }
   .post { display:block; padding:14px 0 }
   .post-meta { display:flex; align-items:center; gap:12px; margin-bottom:5px; padding:0 }
   .summary h2 { font-size:1.13rem }
+  .post:has(>.thumb),.pack { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 12px }
+  .post:has(>.thumb) .post-meta,.pack .post-meta { flex-wrap:wrap; gap:2px 10px }
+  .post>.thumb,.samples { grid-column:2; grid-row:1/3; align-self:center }
+  .post>.thumb,.samples .thumb { width:clamp(88px,27vw,126px) }
+  .samples .thumb:nth-child(n+2) { display:none }
+  .pack .summary { align-self:start }
+  .film .tools { height:auto }
+  .pager { gap:12px }
   .category { display:none }
   .strip { gap:6px; margin:16px 0 6px }
   .strip h2 { font-size:1.18rem }

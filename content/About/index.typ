@@ -7,6 +7,8 @@
 
 #tufted.margin-note[
   #image("../imgs/author-avatar.jpg", alt: "混氏新子的手绘头像")
+]
+#tufted.margin-note[
   freshman, USTCer\
   → sophomore\
   Email: #link("mailto:huasushis@mail.ustc.edu.cn")[huasushis\@mail.ustc.edu.cn]\
