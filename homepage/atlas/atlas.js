@@ -60,9 +60,9 @@ let active=[],grab=null,swipe=null,focusItem=null,dragPhoto=null
 const stacks={},fields={},nodes=new Map()
 let raf=0,dirty=false,previous=0
 function current(d){return stacks[d][0]}
-function mainLength(d) {
+function mainLength(d,count=stacks[d].length) {
   const space=(d==="x"?W-O.x:H-O.y)-(mobile?9:27)
-  return space-tab*(stacks[d].length-1)
+  return space-tab*(count-1)
 }
 function parked(d) {
   return {...O,angle:d==="x"?0:HALF,length:mainLength(d)}
@@ -72,9 +72,8 @@ function axis(d) {
   return {...raw,key,d,dx:Math.cos(raw.angle),dy:Math.sin(raw.angle)}
 }
 function range(d) {return Math.max(55,mainLength(d)-tab)}
-function baseScale(k,d){
-  const n=range(d)
-  if(k==="time")return n/(mobile&&d==="x"?23:39)
+function baseScale(k,d,n=range(d)){
+  if(k==="time")return n/(mobile&&d==="x"?25:39)
   if(k==="size")return n/7050
   return n/(mobile&&d==="x"?1.45:2.72)
 }
@@ -92,7 +91,7 @@ function reset() {
   stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
   stacks.y=mobile?["kind","tag"]:["kind"]
   zoom=1;level="print";chosen=initial.id;filters={};pending=null
-  for(const k in names)fields[k]={power:1,start:k==="time"?initial.time-(mobile?18.5:34):k==="size"?-420:k==="kind"?-1.01:initial.v[k]-.8,float:null}
+  for(const k in names)fields[k]={power:1,start:k==="time"?initial.time-(mobile?20:36.8):k==="size"?-420:k==="kind"?-1.03:initial.v[k]-.8,float:null}
   refresh()
 }
 function resize(){
@@ -100,7 +99,7 @@ function resize(){
   if(w===W && h===H || !w || !h)return
   const first=!W,oldW=W,oldH=H
   W=w;H=h;mobile=w<=650
-  O={x:mobile?60:Math.round(clamp(.095*W,83,123)),y:mobile?51:70}
+  O={x:mobile?66:Math.round(clamp(.095*W,83,123)),y:mobile?51:70}
   tab=mobile?clamp(Math.floor((W-O.x-55)/4),44,60):clamp(Math.floor(W/12),68,86)
   stage.style.setProperty("--cut-x",px(O.x+(mobile?14:21)))
   stage.style.setProperty("--cut-y",px(O.y+23))
@@ -149,7 +148,11 @@ function preview(){
   body.replaceChildren()
   if(!r){body.append(make("p","没有匹配的文章"));return}
   const a=make("a")
-  a.href=r.url;a.append(make("h2",r.title))
+  const h=make("h2")
+  const colon=r.title.indexOf("：")
+  if(colon>0 && colon<12)h.append(r.title.slice(0,colon+1),make("wbr"),r.title.slice(colon+1))
+  else h.textContent=r.title
+  a.href=r.url;a.append(h)
   const read=make("a","阅读全文 ↗","read")
   read.href=r.url
   const taglist=make("div",null,"article-tags")
@@ -160,6 +163,7 @@ function center(r){
   if(!r)return
   for(const d of dirs){
     const k=current(d)
+    fields[k].float=null
     fields[k].start=r.v[k]-range(d)*.56/unit(k,d)
   }
 }
@@ -294,14 +298,14 @@ function tickValues(k,d,span) {
   }
   return ticks
 }
-function drawAxis(a,background=false) {
+function drawAxis(a,background=false,exposed=false) {
   const {key:k,d}=a
   const vertical=Math.abs(a.dy)>.72
-  const n=mobile?13:16, ts=mobile?14:17
+  const n=mobile?12.5:16, ts=mobile?14:17
   const half=mobile?16:17
   const limit=a.length-tab
   const c=ink(k),label=names[k]
-  const action=(type,v="")=>'data-action="'+type+'" data-k="'+k+'" data-d="'+d+'" data-value="'+v+'"'
+  const action=(type,v="")=>exposed?'data-action="promote" data-k="'+k+'" data-d="'+d+'"':'data-action="'+type+'" data-k="'+k+'" data-d="'+d+'" data-value="'+v+'"'
   const prefix='<g transform="translate('+coord(a)+') rotate('+fr(a.angle*180/Math.PI)+')" style="color:'+c+'">'
   const path=(p,q,sty)=>seg({x:p,y:0},{x:q,y:0},"currentColor",1.65,sty)
   let s=prefix+path(0,limit,'class="axis-bg"')+path(0,limit,"")
@@ -329,13 +333,13 @@ function drawAxis(a,background=false) {
       s+='<rect x="'+start+'" y="-11" width="'+width+'" height="22" fill="currentColor" opacity=".25" stroke="currentColor" '+action("slice")+'/>'
       s+=path(x1,x2,'pointer-events="none"')
     }
-    if(rows[chosen]){
+    if(rows[chosen]&&!exposed){
       const u=at(k,d,rows[chosen].v[k])
       if(u>4&&u<limit-4)s+=circle({x:u,y:0},5,c)
     }
   }
   const z=fr(limit)
-  const op=background?"promote":"rotate"
+  const op=background||exposed?"promote":"rotate"
   s+='<g data-axis="'+k+'" '+action(op)+' tabindex="0" role="button" aria-label="'+label+(background?"，移到最上层":"，拖动旋转")+'">'
   s+='<title>'+label+(background?" · 点按置顶":" · 拖动旋转")+'</title>'
   s+='<rect x="'+z+'" y="-22" width="'+tab+'" height="44" fill="transparent"/>'
@@ -352,7 +356,7 @@ function depthPoint(){return {x:mobile?14:26,y:mobile?12:15}}
 function drawAxes(){
   const focused=document.activeElement?.dataset?.axis
   const z=depthPoint(),c=pending?"var(--berry)":"var(--muted)"
-  let out=seg(O,z,c,1.5)+seg(O,z,"transparent",34,'data-action="depth"')
+  let out=seg(O,z,c,1.5)
   const count=Object.keys(filters).length
   for(let j=0;j<4;j++) {
     const f=[.24,.51,.72,.89][j]
@@ -364,12 +368,14 @@ function drawAxes(){
     out+=circle({x:mix(O.x,z.x,p),y:mix(O.y,z.y,p)},4.5,ink(k),ink(k))
   }
   if(count||pending)out+=circle(z,7,"var(--berry)",pending?"var(--berry)":"var(--paper)")
+  out+=seg(O,z,"transparent",32,'data-action="depth"')
   let front=""
   for(const d of dirs){
     const a=axes[d],stack=stacks[d]
     for(let i=stack.length-1;i>0;i--){
       const p=parked(d)
-      out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},true)
+      const show=i===1 && fields[a.key].float && (dist(a,O)>32 || Math.abs(a.angle-(d==="x"?0:HALF))>.19)
+      out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},!show,show)
     }
     if(!fields[a.key].float)out+=drawAxis(a)
     else front+=drawAxis(a)
@@ -379,11 +385,11 @@ function drawAxes(){
     out+=seg({x:a.x,y:a.y},end,"var(--outline)",1,'class="guide"')
   }
   svg.innerHTML=out+front
-  if(focused)svg.querySelector('[data-axis="'+focused+'"]')?.focus({preventScroll:true})
+  if(focused&&document.activeElement===document.body)svg.querySelector('[data-axis="'+focused+'"]')?.focus({preventScroll:true})
 }
 function promote(d,k) {
   const order=stacks[d]
-  if(order[0]===k)return
+  if(order[0]===k||!order.includes(k))return
   fields[order[0]].float=null
   order.splice(order.indexOf(k),1);order.unshift(k)
   fields[k].float=null
@@ -446,6 +452,33 @@ function bucket(k,d,base){
   if(k==="time")return [1,2,4,7,14,28,56,112,224,448,896,1792].find(v=>v*u>=aim*.71)??1792
   return nice(aim/u*.64)
 }
+// Before two rails coincide, crossfade to the basis that will exist after
+// docking. The determinant goes to zero for parallel rails. Avoid dividing
+// by it or collapsing every article onto one line.
+function transition(ax,ay) {
+  const moving=grab?.type==="rotate"?grab.d:fields[ax.key].float?"x":fields[ay.key].float?"y":null
+  if(!moving)return null
+  const determinant=Math.abs(ax.dx*ay.dy-ax.dy*ay.dx)
+  const t=clamp((.73-determinant)/.54,0,1)
+  if(!t)return null
+  const dst=side(moving)
+  const next=stacks[moving][1]||current(dst)
+  const count=stacks[moving].length>1?1:0
+  const target=dirs.map(d=>{
+    const k=d===dst?current(moving):next
+    const len=mainLength(d,stacks[d].length+(d===dst?count:-count))-tab
+    return {k,unit:baseScale(k,d,Math.max(55,len))*zoom*fields[k].power}
+  })
+  return {t:t*t*(3-2*t),target}
+}
+function shift(point,start,stop,half) {
+  // Edge damping leaves the selected caption readable. Beyond the visible
+  // ruler its anchor can still be panned all the way out of the window.
+  const cushion=Math.min(half+11,(stop-start)*.49)
+  if(point<start)return point+cushion
+  if(point>stop)return point-cushion
+  return clamp(point,start+cushion,stop-cushion)
+}
 function plan(){
   const w=baseWidth(),kx=current("x"),ky=current("y")
   const groups=new Map()
@@ -457,18 +490,34 @@ function plan(){
     groups.get(key).push(r)
   }
   const ax=axes.x,ay=axes.y
+  const handoff=transition(ax,ay)
   const data=[]
   for(const items of groups.values()) {
     const r=items.includes(rows[chosen])?rows[chosen]:items[0]
     const selected=r.id===chosen
     const dx=at(kx,"x",r.v[kx]),dy=at(ky,"y",r.v[ky])
     // The selected card is attached to exact intercepts, irrespective of overlap displacement.
-    const tx=O.x+(ax.x-O.x)+(ay.x-O.x)+ax.dx*dx+ay.dx*dy
-    const ty=O.y+(ax.y-O.y)+(ay.y-O.y)+ax.dy*dx+ay.dy*dy
+    let tx=O.x+(ax.x-O.x)+(ay.x-O.x)+ax.dx*dx+ay.dx*dy
+    let ty=O.y+(ax.y-O.y)+(ay.y-O.y)+ax.dy*dx+ay.dy*dy
+    if(handoff){
+      const {t,target:[x,y]}=handoff
+      tx=mix(tx,O.x+(r.v[x.k]-fields[x.k].start)*x.unit,t)
+      ty=mix(ty,O.y+(r.v[y.k]-fields[y.k].start)*y.unit,t)
+    }
     const size=w*(selected&&level==="print"?(mobile?1.20:1.21):1)
     const rim=clamp(size*.024,2,10)
-    const font=clamp(size*.065,mobile?13:15,26)
+    const chars=[...r.title].reduce((n,ch)=>n+(ch.charCodeAt(0)<128 ? .60 : 1),0)
+    const font=clamp(Math.min(size*.065,(size-2*rim-4)/chars),mobile?13:15,26)
     const h=(size-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
+    if(level==="print"){
+      // Leave a little room at the start of a ruler for the tethers.
+      tx+=w*(mobile ? .29 : .34)
+      ty+=w*(mobile ? .15 : .05)
+      if(selected){
+        tx=shift(tx,O.x+(mobile?14:21),W,size/2)
+        ty=shift(ty,O.y+23,H,h/2)
+      }
+    }
     if(tx< -size || tx>W+size || ty< -h || ty>H+h)continue
     data.push({r,items,selected,tx,ty,w:size,h,rim,font,dx,dy})
   }
@@ -488,7 +537,7 @@ function plan(){
       const p=kept[i],q=kept[j],x=p.tx-q.tx,y=p.ty-q.ty
       const dx=(p.w+q.w)/2+gap-Math.abs(x),dy=(p.h+q.h)/2+gap-Math.abs(y)
       if(dx<=0||dy<=0)continue
-      const amount=q.selected ? .86 : .5
+      const amount=q.selected ? 1 : .5
       if(dx<dy){
         const move=(x<0?-1:1)*dx
         p.tx+=move*amount;q.tx-=move*(1-amount)
@@ -678,7 +727,7 @@ $("empty").onclick=()=>{if(!rowsInView.length){filters={};refresh()}if(rows[chos
 // Use Pointer Events for a pen, mouse and fingers. Gesture capture belongs to
 // the drawing surface only, leaving page scrolling and browser zoom elsewhere.
 const fingers=new Map()
-let suppressTap=false,safariScale=0,lastTap=0,lastPoint=null
+let suppressTap=false,safariScale=0,lastTap=0,lastPoint=null,lastWheel=0,wheelKind=""
 function local(e){
   const b=stage.getBoundingClientRect()
   return {x:e.clientX-b.left,y:e.clientY-b.top}
@@ -715,6 +764,7 @@ function start(e){
   }
   if(fingers.size!==1||suppressTap)return
   const target=under(e),plate=e.target.closest(".plate")
+  if(target?.d && e.pointerType==="mouse")e.preventDefault()
   let type=target?.action??(plate?e.target.closest(".members")?"members":"photo":"pan")
   if(e.button===1)type="pan"
   if(e.shiftKey&&target?.d)type="brush"
@@ -855,7 +905,14 @@ stage.addEventListener("wheel",e=>{
   const d=hit?.d||null,delta=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*H:e.deltaY
   // A trackpad pinch on Chromium produces ctrl+wheel. Plain pixel deltas
   // on two axes are a pan. A notched wheel normally reports lines or ~100px.
-  if(e.ctrlKey || (!e.shiftKey && !e.deltaX && (e.deltaMode!==0 || Math.abs(delta)>=48&&Number.isInteger(delta)))) {
+  // Keep a whole wheel burst in one mode, including the small inertial tail.
+  if(e.timeStamp-lastWheel>220 || !wheelKind)wheelKind="unknown"
+  lastWheel=e.timeStamp
+  if(e.deltaX || e.shiftKey)wheelKind="pan"
+  else if(wheelKind==="unknown" && !e.ctrlKey){
+    wheelKind=e.deltaMode!==0 || (Math.abs(delta)>=48&&Number.isInteger(delta)) ? "zoom" : "pan"
+  }
+  if(e.ctrlKey || wheelKind==="zoom") {
     zoomAt(p,Math.exp(-clamp(delta*(e.ctrlKey ? .011 : .00245),-.47,.47)),d)
   }else if(d){
     const a=axis(d),n=Math.abs(e.deltaX)>Math.abs(delta)?e.deltaX:delta

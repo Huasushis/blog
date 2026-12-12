@@ -69,7 +69,7 @@
 #category {margin-right:auto;max-width:6em;overflow:hidden;text-overflow:ellipsis;display:block}
 .info button {padding:2px 4px;min-width:32px}
 #article {margin:20px 0;overflow-wrap:anywhere}
-#article h2 {font-size:clamp(1.27rem,1.86vw,1.8rem);line-height:1.55}
+#article h2 {text-wrap:balance;font-size:clamp(1.27rem,1.86vw,1.8rem);line-height:1.55}
 #article a:hover {color:var(--berry)}
 #article p {margin:18px 0;line-height:1.83;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;font-size:.99rem}
 #article p::before {content:"";width:48px;height:1px;background:var(--ink);display:block;margin-bottom:18px}
@@ -103,7 +103,7 @@
  .info time {font-size:.84rem}
  #preview .reader {position:absolute;right:0;bottom:5px;width:88px;margin:0}
  #article {margin:0}
- #article h2 {font-size:1.12rem;line-height:1.35;white-space:normal}
+ #article h2 {text-wrap:balance;font-size:1.12rem;line-height:1.35;white-space:normal}
  #article p,.article-tags {display:none}
  #article .read {font-size:.95rem}
  #tokens {max-width:130px}
@@ -121,3 +121,13 @@
 #origin {z-index:7}
 #floating-cut {z-index:8}
 #picker[open] {position:fixed}
+
+#axes g[data-axis]:focus {outline:none}
+#axes g[data-axis]:focus-visible .slip {stroke-width:3}
+@media(max-width:520px) {
+  #controls {height:auto;min-height:46px;flex-wrap:wrap}
+  #tokens {order:-1;max-width:100%;flex-basis:100%}
+  #tokens:empty {display:none}
+  #filter {margin-right:auto}
+  #tokens button {min-height:32px}
+}
