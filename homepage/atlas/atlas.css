@@ -32,25 +32,25 @@
 #pin {overflow:visible;align-self:end;justify-self:end;padding:0;color:var(--wire);border-radius:50%;width:48px;height:48px;margin:0;touch-action:none}
 #pin svg {width:100%;height:100%;stroke-width:1.7}
 #pin :is(circle,path) {transform-origin:27px 27px;transition:transform .25s}
-#pin:hover svg,#pin.hot svg {transform:rotate(45deg)}
+#pin:hover svg path:last-child,#pin.hot svg path:last-child {transform:rotate(45deg)}
 #pin.hot,.atlas #pin:hover,.rail.hot {color:var(--accent);background:var(--hi);outline:1px dashed var(--accent)}
 #board .rail {position:relative;color:var(--muted);cursor:crosshair;font:500 .81rem/1.1 var(--mono);touch-action:none;overflow:hidden}
 .rail::before,.rail::after {content:"";position:absolute;background:var(--wire)}
-#rx::before {left:0;right:0;height:1.5px;bottom:36px}
-#ry::before {top:0;bottom:0;width:1.5px;right:36px}
-#rx::after {bottom:33px;right:0;width:7px;height:7px;border-radius:50%}
-#ry::after {bottom:0;right:33px;width:7px;height:7px;border-radius:50%}
+#rx::before {left:0;right:0;height:1.5px;bottom:7px}
+#ry::before {top:0;bottom:0;width:1.5px;right:7px}
+#rx::after {bottom:4px;right:0;width:7px;height:7px;border-radius:50%}
+#ry::after {bottom:0;right:4px;width:7px;height:7px;border-radius:50%}
 #board .rail button {min-height:0;display:block;position:absolute;border-radius:3px;padding:0;touch-action:none;font:inherit;cursor:crosshair}
-#rx button {bottom:0;height:32px;transform:translateX(-50%)}
-#ry button {right:0;width:100%;transform:translateY(-50%);height:34px}
+#rx button {bottom:13px;height:32px;transform:translateX(-50%)}
+#ry button {right:13px;width:calc(100% - 13px);transform:translateY(-50%);height:34px}
 .rail button span {background:var(--paper);padding:3px}
 .rail button:is(:hover,[aria-pressed=true]) span {background:var(--tint)}
 .rail button::before,.stud {position:absolute;content:"";background:var(--paper);border:1.5px solid var(--wire);border-radius:50%;width:7px;height:7px;box-sizing:border-box;pointer-events:none}
-#rx button::before {top:-8px;left:calc(50% - 4px)}
-#ry button::before {left:calc(100% - 40px);top:calc(50% - 4px);z-index:-1}
+#rx button::before {bottom:-9px;left:calc(50% - 4px)}
+#ry button::before {right:-9px;top:calc(50% - 4px);z-index:-1}
 .stud {background:var(--accent);border:2px solid var(--paper);width:12px;height:12px;box-shadow:0 0 0 1px var(--accent);transform:translate(-50%,-50%);z-index:1}
-#rx .stud {bottom:25px}
-#ry .stud {right:25px}
+#rx .stud {bottom:-4px}
+#ry .stud {right:-4px}
 #plane {position:relative;overflow:hidden;cursor:grab;touch-action:none;border-radius:2px;background:color-mix(in srgb,var(--canvas) 64%,var(--soft));outline:1px solid var(--edge)}
 #plane:focus-visible {outline:2px solid var(--accent)}
 #plane.dragging {cursor:grabbing}
@@ -144,12 +144,13 @@
  #dims button {display:none;font-size:.85rem}
  #dims button[aria-pressed=true] {display:flex;border:0;min-width:0;gap:4px;padding:4px 7px}
  #dims b {font-size:.85rem}
- #board {height:clamp(320px,43svh,470px);grid-template-columns:48px minmax(0,1fr);grid-template-rows:45px minmax(0,1fr)}
+ #board {height:clamp(320px,43svh,470px);grid-template-columns:55px minmax(0,1fr);grid-template-rows:45px minmax(0,1fr)}
  #board .rail {font-size:.73rem}
  #board .rail button {min-width:0}
  #rx button {height:30px}
- #rx button::before {top:-10px}
- #ry button span {font-size:.69rem;letter-spacing:-.04em}
+ #rx button::before {bottom:-9px}
+ #ry button span {font-size:.72rem;letter-spacing:-.04em;padding:2px}
+
  #pin {width:44px;height:44px}
  #pin svg {width:44px}
  .status {min-height:52px;gap:3px;font-size:.8rem}
@@ -175,7 +176,7 @@
 }
 @media(prefers-reduced-motion:reduce){.atlas .wrap * {transition:none!important;animation:none!important}}
 
-.rail .band {position:absolute;background:var(--hi);border:2px solid var(--accent);border-radius:4px;opacity:.75;cursor:grab}
+.rail .band {position:absolute;background:color-mix(in srgb,var(--accent) 12%,transparent);border:2px solid var(--accent);border-radius:4px;opacity:.75;cursor:grab}
 #rx .band {height:100%;top:0}
 #ry .band {width:100%;left:0}
 .atlas-drag {position:fixed;pointer-events:none;z-index:18;background:var(--ink);color:var(--paper);padding:4px 10px;border-radius:5px;font-size:.88rem}

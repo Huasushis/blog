@@ -24,6 +24,25 @@ export async function atlasReview(instance, label, visit, result) {
   assert.equal(await size(),129)
   assert.equal(await $("#article h2").innerText(),"2024 省选游记：穿越迷雾")
   await shot("axes")
+  const marks = await page.evaluate(() => {
+    const rows = JSON.parse(document.querySelector("#library").textContent)
+    const ticks = Array.from(document.querySelectorAll("#rx [data-tick]"))
+    return Array.from(document.querySelectorAll(".tile")).map(el=>{
+      const p = rows[el.dataset.id]
+      const tick = ticks.find(t=>t.dataset.tick===p.date.slice(0,7))
+      const x = node=>node.getBoundingClientRect().left + node.offsetWidth/2
+      return [p.title, tick ? Math.abs(x(tick)-x(el)) : null]
+    })
+  })
+  assert(marks.every(([,dx])=>dx!=null && dx<2), JSON.stringify(marks))
+  if (label==="mobile") {
+    const first = await $("#rx button").first().getAttribute("data-tick")
+    const b = await $("#plane").boundingBox()
+    await page.mouse.move(b.x+6,b.y+4); await page.mouse.down()
+    await page.mouse.move(b.x+b.width-5,b.y+4,{steps:9}); await page.mouse.up(); await pause(200)
+    assert.notEqual(await $("#rx button").first().getAttribute("data-tick"),first)
+    await tap("#fit")
+  }
   await tap('[data-view=near]')
   await page.mouse.move(1,1)
   await shot("neighbors")
@@ -49,6 +68,11 @@ export async function atlasReview(instance, label, visit, result) {
   assert((await $('[data-dim=kind]').innerText()).includes("Y"))
   await page.mouse.move(1,1)
   await shot("categories")
+  assert(await page.evaluate(()=>{
+    const stud = document.querySelector("#ry .stud").getBoundingClientRect()
+    const label = document.querySelector('#ry [data-tick="游记"] span').getBoundingClientRect()
+    return label.right <= stud.left+1
+  }))
   await drag('#ry [data-tick="游记"]',"#pin")
   assert.equal(await size(),6)
   await tap("#flip")

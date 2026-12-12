@@ -40,11 +40,11 @@ for (const k of ["kind","section","month"]) {
 }
 const model = {
   x:"month", y:"size", view:"plot", selected:rows.find(r=>r.title.includes("省选游记"))?.id ?? 0,
-  zoom:1, ox:0, oy:0, filters:{}, history:[]
+  zoom:1, ox:null, oy:null, filters:{}, history:[]
 }
 let matching = [], scales = {}, groups = [], pile = [], activeTile
 let pending = null, drag = null, frame = 0
-function fit() {model.zoom = 1; model.ox = model.oy = 0}
+function fit() {model.zoom = 1; model.ox = model.oy = null}
 function refresh(reset=true) {
   if(reset) fit()
   pending = null
@@ -78,7 +78,7 @@ function refresh(reset=true) {
 function format(k,v,short=false) {
   if(k==="month") return short ? v.slice(2).replace("-", ".") : v
   if(k==="time") return short ? date(v).slice(2,7).replace("-", ".") : date(v)
-  if(k==="size") return short && v>=1000 ? (v/1000)+"k" : v+" 字"
+  if(k==="size") return short ? v>=1000 ? (v/1000)+"k" : String(v) : v+" 字"
   return v
 }
 function hint(text, canPin=false) {
@@ -106,7 +106,7 @@ $("how").onclick = () => {
     ["换轴","把维度按钮拖到上方或左侧的轴。点有 X 或 Y 的按钮也能换轴。月份只列有文章的月份，时间按日期等距排列。篇幅按正文非空白字符数取对数。"],
     ["筛选","点刻度可筛选。沿轴拖出一段，再把选区拖到左上滑轮，或点滑轮固定。筛选里也能选多个分类、标签和精确日期。换轴后条件仍保留。"],
     ["找文章","数字代表叠放的文章数。点同一摞可轮换，预览上方的箭头能翻页。拖动空白处平移，双击放大，按 + 或 − 缩放。"],
-    ["近邻","用标题和正文前 9000 个字符的词频、原标签和分类计算余弦相似度。中心是当前文章，连线越短表示越近，方向只用于避让。只列当前筛选中相近的几篇。"]
+    ["近邻","用标题和正文前 9000 个字符的词频、原标签和分类计算余弦相似度。中心是当前文章，正上方开始按相似度顺时针排列，位置随屏幕宽高调整。只列当前筛选中相近的几篇。"]
   ]) pick.append(make("h3",k),make("p",v))
 }
 function chooseAxis(dir,k) {
@@ -209,6 +209,7 @@ function controls() {
     ((model.x==="size" || model.y==="size") ? (model.x==="month" || model.y==="month" ? " · " : "")+"篇幅取对数" : "")
 }
 function changeView(v) {
+  if(v==="plot" && model.view==="near") fit()
   model.view = v
   model.history=[]
   refresh(false)
@@ -219,7 +220,7 @@ $("seek").oninput=()=>refresh()
 $("reset").onclick=()=>{
   $("seek").value=""
   Object.assign(model,{filters:{},x:"month",y:"size",selected:rows.find(r=>r.title.includes("省选游记"))?.id??0})
-  changeView("plot"); fit();draw()
+  fit();changeView("plot")
 }
 function art(r,small=false) {
   if (!r.cover) return make("span", r.kind, "no-image")
@@ -251,6 +252,8 @@ function preview() {
   const list=pile.length>1 ? pile : matching
   $("ordinal").textContent=r? (pile.length>1?"同格 ":"")+(list.indexOf(r)+1)+" / "+list.length:""
   $("prev").disabled=$("next").disabled=list.length<2
+  if(panel.dataset.id===String(model.selected)) return
+  panel.dataset.id=model.selected
   panel.replaceChildren()
   if(!r) return
   const a=make("a")
@@ -273,10 +276,15 @@ function scale(dir) {
   const rail=$("r"+dir), list=domains[k]
   const extent=matching.length?matching:rows
   const values=list?.filter(v=>extent.some(r=>r[k]===v))
-  const zoom=model.zoom, offset=model["o"+dir]
+  // A category always gets its own lane. Pan narrow screens instead of
+  // silently pooling adjacent months, which destroys the meaning of the axes.
+  const minLane = horiz ? (mobile()?60:63) : (mobile()?46:56)
+  const capacity = Math.max(1, Math.floor(len/minLane))
+  const base = list ? Math.max(1, values.length/capacity) : 1
+  const zoom = model.zoom * base
   const cellMin=mobile()?(horiz?59:55):(horiz?74:66)
   const cells=list?Math.min(list.length, Math.max(1,Math.floor(len/cellMin))):Math.max(1,Math.floor(len/cellMin))
-  const bins=list?Math.min(values.length, Math.max(1,Math.round(zoom*cells))):Math.round(zoom*cells)
+  const bins=list?values.length:Math.round(zoom*cells)
   let lo,hi,ticks
   const log=k==="size"
   const lin = v=>log?Math.log(Math.max(v,1)):v
@@ -298,6 +306,10 @@ function scale(dir) {
   }
   const edge = list ? 0 : .5 / cells
   const norm = v=>list?(values.indexOf(v)+.5)/hi : edge+(1-2*edge)*(lin(v)-lo)/(hi-lo)
+  const selected=rows[model.selected]
+  const start=selected && list ? (Math.floor(norm(selected[k])*values.length)-Math.floor(capacity/2))/capacity : 0
+  const offset=clamp(model["o"+dir]??start,0,zoom-1)
+  model["o"+dir]=offset
   const project = v=> (norm(v)*zoom-offset)*len
   const unproject = px=>{
     const u = clamp((px/len+offset)/zoom,0,1)
@@ -306,13 +318,13 @@ function scale(dir) {
   const bin = v=>clamp(Math.floor(norm(v)*bins),0,bins-1)
   const center = b=>len*(zoom*(b+.5)/bins-offset)
   const bw = len*zoom/bins
-  const st = {dir,k,len,list:values,lo,hi,project,unproject,bin,center,bw,rail}
+  const st = {dir,k,len,base,zoom,list:values,lo,hi,project,unproject,bin,center,bw,rail}
   rail.replaceChildren()
   let prev=-100
   for (const t of ticks) {
     const px=project(t)
     const gap=horiz?(k==="time"?72:mobile()?46:53):mobile()?35:39
-    if(px<0 || px>len || px-prev<gap) continue
+    if(px<(horiz?15:10) || px>len-(horiz?15:10) || px-prev<gap) continue
     prev=px
     const rule=make("i",null,horiz?"vertical":"horizontal")
     rule.style[horiz?"left":"top"]=px+"px";$("mesh").append(rule)
@@ -338,7 +350,7 @@ function quick(s,v) {
 }
 function stud(s,v) {
   const d=make("i",null,"stud")
-  d.style[s.dir==="x"?"left":"top"]=s.project(v)+"px"
+  d.style[s.dir==="x"?"left":"top"]=clamp(s.project(v),6,s.len-6)+"px"
   s.rail.append(d)
 }
 function drawTile(g,w,caption,reason) {
@@ -411,12 +423,13 @@ function plot() {
     spots.get(key).items.push(r)
   }
   groups=Array.from(spots.values())
-  const w=Math.min(mobile()?80:138, x.bw-(mobile()?10:14), (y.bw-16)*1.5)
-  const sparse=matching.length<=12&&y.bw>w*.67+28
+  const w=Math.min(mobile()?80:138, x.bw-(mobile()?10:14), (y.bw-(mobile()?11:16))*1.5)
+  const sparse=matching.length<=12 && x.bw>126 && y.bw>w*.67+42
   for(const g of groups) {
     if(g.items.length>1&&!g.items[0].cover) g.items.sort((a,b)=>Number(!!b.cover)-Number(!!a.cover))
     drawTile(g,w,sparse&&g.items.length===1?g.items[0].title:"")
   }
+  if (x.base>1 || y.base>1) $("axisInfo").textContent=x.base>1 ? "↔ 拖动查看" : "↕ 拖动查看"
   if(activeTile) {
     const r=rows[model.selected]
     stud(x,r[x.k]);stud(y,r[y.k]);threads()
@@ -465,8 +478,8 @@ function draw() {
 function zoomBy(factor,x=.5,y=.5) {
   if(model.view!=="plot") return
   const z=clamp(model.zoom*factor,1,12)
-  model.ox=clamp((model.ox+x)*z/model.zoom-x,0,z-1)
-  model.oy=clamp((model.oy+y)*z/model.zoom-y,0,z-1)
+  model.ox=clamp((model.ox+x)*z/model.zoom-x,0,z*scales.x.base-1)
+  model.oy=clamp((model.oy+y)*z/model.zoom-y,0,z*scales.y.base-1)
   model.zoom=z
   draw()
 }
@@ -579,9 +592,9 @@ function move(e) {
     const y=clamp(d.g.y+dy,d.g.w/3+4,plane.clientHeight-d.g.w/3-4)
     d.el.style.zIndex=8;point(d.el,x,y);threads(d.g,x,y)
   } else if(d.type==="pan") {
-    if(model.zoom===1){hint("双击放大后可平移");return}
-    model.ox=clamp(d.ox-dx/plane.clientWidth,0,model.zoom-1)
-    model.oy=clamp(d.oy-dy/plane.clientHeight,0,model.zoom-1)
+    if(scales.x.zoom===1&&scales.y.zoom===1){hint("双击放大后可平移");return}
+    model.ox=clamp(d.ox-dx/plane.clientWidth,0,scales.x.zoom-1)
+    model.oy=clamp(d.oy-dy/plane.clientHeight,0,scales.y.zoom-1)
     if(!frame) frame=requestAnimationFrame(()=>{frame=0;draw()})
   }
 }
@@ -634,16 +647,16 @@ document.addEventListener("keydown",e=>{
   if(e.target.closest("input")) return
   if(e.key==="/"){e.preventDefault();e.stopImmediatePropagation();$("seek").focus();return}
   if(["=","+","-"].includes(e.key)){e.preventDefault();zoomBy(e.key==="-"?1/1.6:1.6)}
-  if(e.target!==plane || !e.key.startsWith("Arrow")) return
+  if(e.target!==plane || model.view==="near" || !e.key.startsWith("Arrow")) return
   e.preventDefault()
   const dir=["ArrowLeft","ArrowRight"].includes(e.key)?"ox":"oy"
   const sign=["ArrowLeft","ArrowUp"].includes(e.key)?-1:1
-  model[dir]=clamp(model[dir]+sign*.16,0,model.zoom-1);draw()
+  model[dir]=clamp(model[dir]+sign*.16,0,scales[dir[1]].zoom-1);draw()
 },true)
 let previous=""
 new ResizeObserver(()=>{
   const next=plane.clientWidth+"x"+plane.clientHeight
-  if(next!==previous) { previous=next; if(!drag){unmark(); draw()} }
+  if(next!==previous) { previous=next; if(!drag){unmark();if(model.zoom===1) fit(); draw()} }
 }).observe(plane)
 if(location.hash==="#near") model.view="near"
 refresh()

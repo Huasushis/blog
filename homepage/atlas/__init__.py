@@ -67,6 +67,9 @@ def similarities(rows, bodies):
             reason = ("#" + shared[0] if shared else
                       "同属" + row["kind"] if row["kind"] == other["kind"] else
                       "共现 · " + words[0] if words else "")
+            # Do not fill a ring with chance two-character overlaps.
+            if score < .07 and not shared:
+                continue
             if reason:
                 row["near"].append([j, round(score, 5), reason])
 
