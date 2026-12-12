@@ -2,7 +2,7 @@
 
 ## 整体审阅
 
-- 对照[高中博客](https://huasushis.vercel.app/)和原来的 [Hexo Redefine](https://redefine.ohevan.com/archives/) 看完整页面。新版沿用旧站原始日夜背景和图标导航的习惯，代码独立实现。背景和外部封面的原始 URL 在 `content/Archive/assets/remote/sources.json`。Font Awesome Free 7.3.1 保留 SVG 署名及随附许可。
+- 对照[高中博客](https://huasushis.vercel.app/)和原来的 [Hexo Redefine](https://redefine.ohevan.com/archives/) 看完整页面。作者撤回旧的分屏方案。优先参考 [Tania Rascia](https://tania.dev/) 的整站布局，使用 [MIT 源码](https://github.com/taniarascia/taniarascia.com/tree/eb61b7f11a2d32dac73db123fd072b9e6a3641e7) 的色板、侧栏布局和 4 个像素图标。许可在 `assets/vendor/tania/LICENSE.txt`。星空头像来自[高中站原头像](https://picx.zhimg.com/v2-9e83e1fd23eccdb98450679841a3a4bc_xll.jpg)。背景和外部封面的原始 URL 在 `content/Archive/assets/remote/sources.json`。Font Awesome Free 7.3.1 保留 SVG 署名及随附许可。
 - 同时交付桌面、窄屏真实截图与可点击预览。走过首页、文章、Muse、搜索、主题、高中归档、旧文、两版关于，一次审阅整体风格。视觉确认由作者决定。
 - 同一张封面、标题、日期和动作打开同一篇文章。读者应能直接辨认哪些地方可点击。参考[接近性原则](https://www.nngroup.com/articles/gestalt-proximity/)和[可用性启发式原则](https://www.nngroup.com/articles/ten-usability-heuristics/)。
 - 检查各页导航的顺序、字号、高度、当前页、图标与反馈。依据 [WCAG 一致导航](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html) 和 [Web Interface Guidelines](https://vercel.com/design/guidelines) 逐页核对。

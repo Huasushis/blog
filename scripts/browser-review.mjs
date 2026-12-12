@@ -28,12 +28,13 @@ async function review(label, viewport) {
       nav ??= signature
       assert.deepEqual(signature, nav)
       if (label === "desktop") assert(parseFloat(nav.size) >= 17)
-      assert.equal(await page.locator("#menu a .icon").count(), nav.links.length)
+      assert.equal(await page.locator("#menu a .marker").count(), nav.links.length)
     }
     const visit = async path => { await page.goto(site.origin + path); await checkShell() }
     await visit("/")
     await page.locator(".post.Blog").first().waitFor()
     await screenshot(page, 'blog-home-' + label)
+    await screenshot(page, 'variant-a-' + label)
     assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
     const image = await page.locator(".shelf img").first().evaluate(img => ({
       fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
@@ -62,6 +63,8 @@ async function review(label, viewport) {
     assert.equal(await page.locator(".grid .album img").count(),126)
     await page.locator('button[data-year="2023"]').click()
     await page.waitForFunction(() => !document.querySelector('.grid [data-year="2024"]:not([hidden])'))
+    await page.locator("#month").selectOption("2023-10")
+    await page.waitForFunction(() => document.querySelectorAll(".grid .album:not([hidden])").length === 28)
     await page.locator('button[data-year="2024"]').click()
     await page.locator(".grid .album:visible").first().click()
     await checkShell()
@@ -155,10 +158,21 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     await page.locator(".note-dialog button").click()
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
+    if (label === "desktop") assert(await page.locator(".top").evaluate(el=>el.offsetWidth<=280))
     result.resources = await checkResources()
     assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))
     assert(result.resources.loaded.includes("/assets/site.css"))
     result.checks.push("same-origin styles, fonts, icons and math with external reading resources blocked")
+    assert.deepEqual(instance.errors, [])
+    for (const view of ["b","c","d"]) {
+      await page.goto(site.origin + "/?view=" + view)
+      await ready(page)
+      await page.waitForFunction(() => [...document.querySelectorAll(".shelf .album:nth-child(-n+3) img")].every(i => i.naturalWidth > 0))
+      await pause(300)
+      await noPageOverflow(page)
+      assert.equal(await page.locator("html").getAttribute("data-view"),view)
+      await screenshot(page, "variant-" + view + "-" + label)
+    }
     assert.deepEqual(instance.errors, [])
     result.passed = true
   } catch (error) {

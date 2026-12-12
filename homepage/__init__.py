@@ -1,6 +1,7 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
 from html import escape as e
 from pathlib import Path
+import os
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
 
@@ -20,22 +21,33 @@ def button(name, label, attrs):
 
 
 def navigation(section):
+    # Navigation images and structural CSS adapted from Tania Rascia's MIT site.
+    markers = {"":"/assets/home-mark.png", "Blog":"/assets/vendor/tania/nav-blog.png",
+               "Muse":"/assets/muse.svg", "Topics":"/assets/vendor/tania/nav-projects.png",
+               "Archive":"/assets/vendor/tania/nav-floppy.png", "About":"/assets/hs-avatar.jpg"}
     links = []
-    for key, (label, symbol) in SECTIONS.items():
+    for key, (label, _) in SECTIONS.items():
         url = f"/{key}/" if key else "/"
         current = ' aria-current="page"' if key == section else ""
-        links.append(f'<a href="{url}"{current}>{icon(symbol)}{label}</a>')
+        links.append(f'<a href="{url}"{current}><img width="24" height="24" class="marker" alt="" src="{markers[key]}">{label}</a>')
+    find = '<img width="22" height="22" alt="" src="/assets/vendor/tania/nav-search.png">'
     return f"""<header class="top"><div class="bar">
-<a class="brand" href="/"><img width="39" height="39" alt="" src="/assets/home-mark.png">Huasushis</a>
-<nav id="menu" aria-label="主导航">{''.join(links)}</nav>
-<div class="tools">{SEARCH.format(icon("magnifying-glass"))}
+<a class="brand" href="/"><img width="26" height="26" alt="" src="/assets/home-mark.png">huasushis.net</a>
+<div class="tools">{SEARCH.format(find)}
 {button('moon', '切换夜间模式', 'id="theme"')}
 {button('bars', '打开导航', 'id="menu-toggle" aria-controls="menu" aria-expanded="false"')}</div>
+<div class="identity"><img width="52" height="52" src="/assets/hs-avatar.jpg" alt="">
+<p>混氏新子<br><a href="/About/">Huasushis</a></p></div>
+<nav id="menu" aria-label="主导航">{''.join(links)}</nav>
+<div class="connect"><a class="tool" href="https://github.com/Huasushis" aria-label="GitHub">{icon('github')}</a>
+<a class="tool" href="/feed.xml" aria-label="RSS">{icon('rss')}</a></div>
 </div></header>"""
 
 
 def page(title, path, mast, body, *, meta="", kind=""):
     section = path.strip("/").split("/")[0]
+    if os.environ.get("SITE_PREVIEW") == "true":
+        meta += '<meta name="view-preview" content="1">'
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -54,15 +66,14 @@ def page(title, path, mast, body, *, meta="", kind=""):
 
 
 def post_card(post):
-    name, symbol = SECTIONS[post["section"]]
+    name, _ = SECTIONS[post["section"]]
     stamp = post['date'][:10]
     draft = ' · 草稿' if post["draft"] else ''
     pin = icon("bookmark") if post["pinned"] else ""
     return f"""<a class="post surface {post['section']}" href="{e(post['url'])}">
-<div class="post-meta"><strong>{icon(symbol)}{name}{draft}</strong><time>{pin}{icon("calendar-days")}{stamp}</time></div>
-<h2>{e(post['title'])}</h2><p>{e(post['description'])}</p>
-<div class="post-end"><span>{icon("folder-open")}{e(post['category'])}</span>
-<b>阅读全文 {icon("arrow-right")}</b></div></a>"""
+<div class="post-meta"><time>{pin}{stamp}</time><strong>{name}{draft}</strong></div>
+<div class="summary"><h2>{e(post['title'])} {icon("arrow-up-right-from-square")}</h2>
+<p>{e(post['description'])}</p></div><span class="category">{e(post['category'])}</span></a>"""
 
 
 def collection(posts):
@@ -79,7 +90,7 @@ def picture(post, eager=False):
 
 
 def archive_card(post, eager=False):
-    return f"""<a class="album surface" href="{e(post['url'])}" data-year="{post['date'][:4]}">
+    return f"""<a class="album surface" href="{e(post['url'])}" data-year="{post['date'][:4]}" data-month="{post['date'][:7]}">
 {picture(post, eager)}<div><time>{post['date'][:10]}</time><h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
 
 
@@ -95,14 +106,19 @@ def render_indexes(site, posts, archive):
     prev = button("chevron-left", "上一组", 'data-turn="-1" aria-controls="shelf"')
     nxt = button("chevron-right", "下一组", 'data-turn="1" aria-controls="shelf"')
     shelf = f"""<section aria-label="高中归档"><div class="strip">
-<h2>{icon('box-archive')}高中归档</h2>
+<h2>高中归档</h2>
 <a class="action" href="/Archive/">全部 {len(entries)} 篇 {icon('arrow-right')}</a>
 <div class="tools">{prev}{nxt}</div></div>
 <div class="shelf" id="shelf" tabindex="0">{cards}</div></section>""" if entries else ""
     original = BeautifulSoup((site/"index.html").read_text(encoding="utf-8"), "html.parser")
     info = ''.join(map(str,original.select('head meta[name="description"], head meta[property], head meta[name^="twitter"]')))
-    save("", "新子文鉴", '<h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>',
-         collection(posts[:4]) + shelf, "home", info)
+    intro = """<div><h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>
+<div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
+<figure class="landscape"><img class="sunset" src="/Archive/assets/remote/sunset-4086848_1920.webp" alt="">
+<img class="river" src="/Archive/assets/remote/river-4245261_1920.webp" alt="">
+<img class="seal" src="/assets/home-mark.png" alt=""></figure>"""
+    news = f'<div class="strip"><h2>最近更新</h2><a class="action" href="/Topics/">按主题 {icon("arrow-right")}</a></div>'
+    save("", "新子文鉴", intro, news + collection(posts[:4]) + shelf, "home", info)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
         save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))
@@ -116,7 +132,10 @@ def render_indexes(site, posts, archive):
     if entries:
         choices = ''.join(f'<button data-year="{year}" aria-pressed="{str(not year).lower()}">{year or "全部"}</button>'
                           for year in ["", *sorted({p["date"][:4] for p in entries}, reverse=True)])
+        months = sorted({p["date"][:7] for p in entries}, reverse=True)
+        options = ''.join(f'<option value="{m}">{m.replace("-", " 年 ")} 月</option>' for m in months)
         toolbar = f"""<div class="choices surface">{choices}
+<select id="month" aria-label="按月查看"><option value="">全部月份</option>{options}</select>
 <a class="action" href="/Archive/high-school/about/">{icon('user')}当时的 About</a>
 <a class="action" href="/Search/?scope=Archive">{icon('magnifying-glass')}搜旧文</a></div>"""
         grid = ''.join(archive_card(p, i < 3) for i,p in enumerate(entries))

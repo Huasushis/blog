@@ -55,7 +55,7 @@
   observer.observe(find(".sky"));
 
   const shelf = find("#shelf");
-  if (shelf) {
+  if (shelf && !root.classList.contains("rows")) {
     const buttons = [...document.querySelectorAll("[data-turn]")];
     let frame = 0;
     function sync() {
@@ -75,14 +75,20 @@
   }
   const filters = [...document.querySelectorAll("button[data-year]")];
   function filter() {
-    const selected = filters.find(b => b.dataset.year === location.hash.slice(1)) ?? filters[0];
-    if (!selected) return;
+    if (!filters.length) return;
+    const month = find("#month"), hash = location.hash.slice(1);
+    month.value = [...month.options].some(o => o.value === hash) ? hash : "";
+    const selected = filters.find(b => b.dataset.year === (month.value ? hash.slice(0,4) : hash)) ?? filters[0];
     filters.forEach(b => b.setAttribute("aria-pressed", String(b === selected)));
     document.querySelectorAll(".grid .album").forEach(a => {
-      a.hidden = Boolean(selected.dataset.year && selected.dataset.year !== a.dataset.year);
+      a.hidden = month.value ? a.dataset.month !== month.value :
+        Boolean(selected.dataset.year && selected.dataset.year !== a.dataset.year);
     });
   }
   filters.forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.year; }));
+  find("#month")?.addEventListener("change", e => {
+    location.hash = e.target.value || filters.find(b => b.getAttribute("aria-pressed") === "true")?.dataset.year || "";
+  });
   window.addEventListener("hashchange", filter);
   filter();
   const query = find("#query");
