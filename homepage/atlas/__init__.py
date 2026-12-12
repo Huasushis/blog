@@ -1,0 +1,110 @@
+"""Preview-only article browser. Build the similarity index once, off the reader's device."""
+from collections import Counter, defaultdict
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import unquote
+
+from homepage import page, icon
+
+HERE = Path(__file__).parent
+# Restored from category links and article:tag in the 127 original Hexo posts.
+TAXONOMY = json.loads((HERE / "taxonomy.json").read_text(encoding="utf8"))
+SECTIONS = {"Blog": "文章", "Muse": "Muse", "Archive": "高中归档"}
+
+
+def tokens(text):
+    for word in re.findall(r"[a-z]{2,}|[\u4e00-\u9fff]+", text.lower()):
+        if word.isascii():
+            if word not in {"int", "void", "return", "for", "if", "long", "else", "std", "const"}:
+                yield word
+        else:
+            for a, b in zip(word, word[1:]):
+                if a not in "的了是和与在就把有我这也" and b not in "的了和与是有就我一":
+                    yield a + b
+
+
+def similarities(rows, bodies):
+    """Cosine of concatenated text, tag and category vectors. No dates or pictures."""
+    docs = []
+    freq = Counter()
+    for row, body in zip(rows, bodies):
+        bag = Counter(tokens(body[:9000]))
+        for term in tokens(row["title"]):
+            bag[term] += 5
+        docs.append(bag)
+        freq.update(bag.keys())
+    vectors = []
+    for row, bag in zip(rows, docs):
+        weights = {w: (1 + math.log(n)) * math.log((len(docs) + 1) / freq[w])
+                   for w, n in bag.items() if freq[w] > 1}
+        norm = math.hypot(*weights.values()) or 1
+        vec = {w: value / norm for w, value in weights.items()}
+        for tag in row["tags"]:
+            vec["#" + tag] = .79 / math.sqrt(len(row["tags"]))
+        vec["@" + row["kind"]] = .36 if row["kind"] == "总结" else .63
+        norm = math.hypot(*vec.values()) or 1
+        vectors.append({w: v / norm for w, v in vec.items()})
+    # Inverted index avoids comparing unrelated documents. Keep only local neighbors.
+    index = defaultdict(list)
+    for i, vec in enumerate(vectors):
+        for word, value in vec.items():
+            index[word].append((i, value))
+    for i, (row, vec) in enumerate(zip(rows, vectors)):
+        scores = Counter()
+        for word, v in vec.items():
+            for j, weight in index[word]:
+                if i != j:
+                    scores[j] += weight * v
+        row["near"] = []
+        for j, score in scores.most_common(40):
+            other = rows[j]
+            words = sorted((w for w in vec if w in vectors[j] and w[0] not in "#@"),
+                           key=lambda w: -vec[w] * vectors[j][w])
+            shared = [t for t in row["tags"] if t in other["tags"]]
+            reason = ("#" + shared[0] if shared else
+                      "同属" + row["kind"] if row["kind"] == other["kind"] else
+                      "共现 · " + words[0] if words else "")
+            if reason:
+                row["near"].append([j, round(score, 5), reason])
+
+
+def catalog_rows(catalog):
+    rows, bodies = [], []
+    for post in catalog:
+        if post.get("draft") or post["url"].endswith("/about/"):
+            continue
+        kind, tags = post["category"], post.get("tags", [])
+        if post["section"] == "Archive":
+            key = unquote(post["url"]).removeprefix("/Archive/high-school")
+            kind, tags = TAXONOMY.get(key, (kind, tags))
+        text = " ".join(post.get("text", "").split())
+        cover = post.get("cover") or ""
+        thumb = "thumbs/" + Path(cover).name + ".webp" if cover else ""
+        rows.append(dict(title=post["title"], date=post["date"][:10], section=SECTIONS[post["section"]],
+                         url=post["url"], tags=tags, kind=kind, size=len(re.sub(r"\s+", "", text)),
+                         excerpt=(post.get("description") or text)[:160], cover=cover,
+                         thumb=thumb if thumb and (HERE / thumb).is_file() else cover))
+        bodies.append(text)
+    similarities(rows, bodies)
+    return rows
+
+
+def render_atlas(site, catalog):
+    dest = site / "Topics/Atlas"
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in ("atlas.css", "atlas.js", "reader.webp"):
+        shutil.copyfile(HERE / name, dest / name)
+    shutil.copytree(HERE / "thumbs", dest / "thumbs", dirs_exist_ok=True)
+    data = json.dumps(catalog_rows(catalog), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    markup = (HERE / "view.html").read_text(encoding="utf8")
+    markup = re.sub(r"@icon\(([\w-]+)\)", lambda m: icon(m[1]), markup)
+    markup += '<script id="library" type="application/json">' + data + '</script>'
+    meta = ('<meta name="robots" content="noindex,nofollow">'
+            '<link rel="stylesheet" href="atlas.css"><script defer src="atlas.js"></script>')
+    html = page("文章坐标 · 新子文鉴", "/Topics/Atlas/", "", markup, meta=meta, kind="atlas")
+    style = '<link rel="stylesheet" href="atlas.css">'
+    html = html.replace(style, "").replace("</head>", style + "</head>")
+    (dest / "index.html").write_text(html, encoding="utf8")

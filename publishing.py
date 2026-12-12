@@ -188,6 +188,15 @@ def finalize(site):
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")
     render_indexes(site,posts,archive)
     render_legacy(site,archive)
+    # Isolated experiment. Never link it into published indexes or include drafts.
+    if PREVIEW:
+        from homepage.atlas import render_atlas
+        render_atlas(site, catalog)
+    else:
+        atlas = site / "Topics" / "Atlas"
+        if (atlas / "atlas.js").is_file():
+            import shutil
+            shutil.rmtree(atlas)
 
 
 def post_list(posts):

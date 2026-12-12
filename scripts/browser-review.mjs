@@ -1,3 +1,4 @@
+import { atlasReview } from "./browser-atlas.mjs"
 import assert from "node:assert/strict"
 import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
 
@@ -183,6 +184,7 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     await page.locator(".note-dialog button").click()
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
+    await atlasReview(instance,label,visit,result)
     result.resources = await checkResources()
     assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))
     assert(result.resources.loaded.includes("/assets/site.css"))
