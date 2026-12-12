@@ -34,12 +34,11 @@ async function review(label, viewport) {
     await visit("/")
     await page.locator(".post.Blog").first().waitFor()
     await screenshot(page, 'blog-home-' + label)
-    await screenshot(page, 'variant-a-' + label)
     assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
     const image = await page.locator(".shelf img").first().evaluate(img => ({
       fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
     }))
-    assert(image.ok && image.fit === "contain" && image.title.includes("省选游记"))
+    assert(image.ok && image.fit === "cover" && image.title.includes("省选游记"))
     await page.locator('[data-turn="1"]').click()
     await page.waitForFunction(() => document.querySelector("#shelf").scrollLeft > 24)
     await pause(600)
@@ -50,17 +49,30 @@ async function review(label, viewport) {
     await pause(500)
     await screenshot(page, 'blog-night-' + label)
     await page.locator("#theme").click()
-    if (label === "mobile") {
-      await page.locator("#menu-toggle i").click()
-      await page.locator("#menu.open").waitFor()
-      await pause(260)
-      await screenshot(page,"blog-menu-mobile")
+    const visibleNav = await page.locator("#menu a").evaluateAll(items => items.every(link => {
+      const r=link.getBoundingClientRect()
+      return r.left>=0 && r.right<=innerWidth && r.height>=44
+    }))
+    assert(visibleNav,"All six destinations fit on screen")
+    async function checkCovers(selector) {
+      const covers=await page.locator(selector).evaluateAll(images=>images.map(img=>{
+        const r=img.getBoundingClientRect(),style=getComputedStyle(img)
+        return [r.width,r.height,style.objectFit,style.objectPosition]
+      }))
+      assert(covers.length > 0)
+      assert(covers.every(([w,h,fit,pos])=>Math.abs(w/h-1.5)<.005 && Math.abs(w-covers[0][0])<1 &&
+        Math.abs(h-covers[0][1])<1 && fit==="cover" && pos==="50% 50%"), JSON.stringify(covers.slice(0,3)))
+      return covers[0]
     }
+    result.homeCover=await checkCovers(".shelf .thumb img")
     await page.locator('#menu a[href="/Archive/"]').click()
     await checkShell()
     await screenshot(page, "blog-grid-" + label)
     assert.equal(await page.locator(".grid .album").count(),127)
     assert.equal(await page.locator(".grid .album img").count(),126)
+    result.archiveCover=await checkCovers(".grid .thumb img")
+    assert(Math.abs(result.archiveCover[0]-result.homeCover[0])<1)
+    await screenshot(page,"blog-covers-"+label)
     await page.locator('button[data-year="2023"]').click()
     await page.waitForFunction(() => !document.querySelector('.grid [data-year="2024"]:not([hidden])'))
     await page.locator("#month").selectOption("2023-10")
@@ -70,6 +82,8 @@ async function review(label, viewport) {
     await page.locator(".grid .album:visible").first().click()
     await checkShell()
     assert.match(await page.locator("h1").first().textContent(),/省选游记/)
+    const full=await page.locator("article img.original").evaluate(img=>Math.abs(img.clientWidth/img.clientHeight-img.naturalWidth/img.naturalHeight)<0.015)
+    assert(full, "Article cover must keep its natural aspect ratio")
     await page.locator("article img.original").click()
     await page.locator("dialog[open] img").waitFor()
     await page.keyboard.press("Escape")
@@ -78,7 +92,7 @@ async function review(label, viewport) {
       await screenshot(page, "blog-"+route.split("/").join("-")+"-"+label)
       if (route === "About") assert(await page.locator('a[href^="mailto:"]').first().isVisible())
     }
-    result.checks.push("shared header, night palette, mobile menu, shelf, 126 matching covers, archive filters, opening the article and image, About and both indexes")
+    result.checks.push("shared header, night palette, visible mobile navigation, same-size 3:2 covers in both indexes, full original in article, archive filters, opening the article and image, About and both indexes")
     await page.locator('.tools a[href="/Search/"]').click()
     await checkShell()
     await page.locator("#query").fill("CUDA")
@@ -159,21 +173,10 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     await page.locator(".note-dialog button").click()
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
-    if (label === "desktop") assert(await page.locator(".top").evaluate(el=>el.offsetWidth<=280))
     result.resources = await checkResources()
     assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))
     assert(result.resources.loaded.includes("/assets/site.css"))
     result.checks.push("same-origin styles, fonts, icons and math with external reading resources blocked")
-    assert.deepEqual(instance.errors, [])
-    for (const view of ["b","c","d"]) {
-      await page.goto(site.origin + "/?view=" + view)
-      await ready(page)
-      await page.waitForFunction(() => [...document.querySelectorAll(".shelf .album:nth-child(-n+3) img")].every(i => i.naturalWidth > 0))
-      await pause(300)
-      await noPageOverflow(page)
-      assert.equal(await page.locator("html").getAttribute("data-view"),view)
-      await screenshot(page, "variant-" + view + "-" + label)
-    }
     assert.deepEqual(instance.errors, [])
     result.passed = true
   } catch (error) {

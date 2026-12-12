@@ -1,7 +1,6 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
 from html import escape as e
 from pathlib import Path
-import os
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
 
@@ -21,7 +20,7 @@ def button(name, label, attrs):
 
 
 def navigation(section):
-    # Navigation images and structural CSS adapted from Tania Rascia's MIT site.
+    # Pixel navigation icons and palette adapted from Tania Rascia's MIT site.
     markers = {"":"/assets/home-mark.png", "Blog":"/assets/vendor/tania/nav-blog.png",
                "Muse":"/assets/muse.svg", "Topics":"/assets/vendor/tania/nav-projects.png",
                "Archive":"/assets/vendor/tania/nav-floppy.png", "About":"/assets/hs-avatar.jpg"}
@@ -35,19 +34,13 @@ def navigation(section):
 <a class="brand" href="/"><img width="26" height="26" alt="" src="/assets/home-mark.png">huasushis.net</a>
 <div class="tools">{SEARCH.format(find)}
 {button('moon', '切换夜间模式', 'id="theme"')}
-{button('bars', '打开导航', 'id="menu-toggle" aria-controls="menu" aria-expanded="false"')}</div>
-<div class="identity"><img width="52" height="52" src="/assets/hs-avatar.jpg" alt="">
-<p>混氏新子<br><a href="/About/">Huasushis</a></p></div>
+</div>
 <nav id="menu" aria-label="主导航">{''.join(links)}</nav>
-<div class="connect"><a class="tool" href="https://github.com/Huasushis" aria-label="GitHub">{icon('github')}</a>
-<a class="tool" href="/feed.xml" aria-label="RSS">{icon('rss')}</a></div>
 </div></header>"""
 
 
 def page(title, path, mast, body, *, meta="", kind=""):
     section = path.strip("/").split("/")[0]
-    if os.environ.get("SITE_PREVIEW") == "true":
-        meta += '<meta name="view-preview" content="1">'
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

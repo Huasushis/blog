@@ -1,4 +1,4 @@
-/* Palette and sidebar layout adapted from Tania Rascia's MIT-licensed
+/* Palette and navigation styling adapted from Tania Rascia's MIT-licensed
    src/styles/style.css @ eb61b7f. See /assets/vendor/tania/LICENSE.txt. */
 :root {
   --gray-0: #fbfbfb;
@@ -25,7 +25,7 @@
 
   --canvas:var(--beige-0); --paper:var(--beige-0); --soft:var(--beige-1); --edge:var(--beige-25);
   --accent:#b12d6c; --link:var(--accent); --tint:var(--beige-2); --ink:var(--gray-10); --muted:var(--gray-55);
-  --header:64px; --sidebar-width:260px; --gap:24px; --max:1080px; --gutter:clamp(24px,4.5vw,72px);
+  --header:64px; --gap:24px; --max:1080px; --gutter:clamp(24px,4.5vw,72px);
   --mono:Menlo,"Cascadia Mono",Consolas,monospace;
   color-scheme:light; color:var(--ink); background:var(--canvas);
   font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;
@@ -50,7 +50,7 @@ button,input,select { border:0; padding:0; background:none }
 a,button { transition:color .15s,background-color .15s,border-color .15s,transform .15s }
 :is(a,button):active { transform:translateY(1px) }
 .top { background:var(--canvas); position:sticky; top:0; z-index:10 }
-.bar,.brand,.connect,.tools,nav,nav a,.tool,.action,.strip,.choices,.field,.byline,.byline a,.byline span,footer,summary,.dialog-head,.identity { display:flex; align-items:center; gap:.55em }
+.bar,.brand,.tools,nav,nav a,.tool,.action,.strip,.choices,.field,.byline,.byline a,.byline span,footer,summary,.dialog-head { display:flex; align-items:center; gap:.55em }
 .bar { height:var(--header); justify-content:space-between }
 .brand { gap:10px; font:700 16px/1 var(--mono); white-space:nowrap }
 .brand img,.marker { object-fit:contain }
@@ -66,36 +66,13 @@ nav a[aria-current] { color:var(--accent) }
 .ui-close { display:grid; place-content:center }
 .tool:hover,.ui-close:hover,.choices button:hover,.action:hover,summary:hover { color:var(--accent); background:var(--tint) }
 .tools img { image-rendering:pixelated }
-#menu-toggle,.identity,.connect { display:none }
 #up { position:fixed; right:12px; bottom:12px; z-index:3; background:var(--paper); border:1px solid var(--edge) }
 main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inline:auto; min-width:0 }
 .top { border-bottom:1px solid var(--edge) }
 .bar { width:min(1250px,calc(100% - 2 * var(--gutter))); margin:auto }
 @media (min-width:1100px) {
-  html:not(.horizontal) body {
-    display:grid; grid-template-columns:var(--sidebar-width) minmax(0,1fr);
-    grid-template-rows:1fr auto; max-width:1560px; min-height:100vh; margin:0 auto;
-  }
-  html:not(.horizontal) .top {
-    grid-row:1/3; height:100vh; overflow-y:auto; scrollbar-width:thin;
-    border-right:1px solid var(--edge); border-bottom:none; width:var(--sidebar-width);
-  }
-  html:not(.horizontal) .bar {
-    display:grid; align-items:start; align-content:stretch; width:auto; height:100%;
-    grid-template-columns:1fr auto; grid-template-rows:auto auto 1fr auto; gap:0;
-    padding:0 16px;
-  }
-  html:not(.horizontal) .brand { height:var(--header); font-size:15px; gap:7px }
-  html:not(.horizontal) .tools { height:var(--header); gap:0 }
-  html:not(.horizontal) .tools .tool { width:34px }
-  html:not(.horizontal) .identity { display:flex; grid-column:1/-1; padding:22px 0; border-block:1px solid var(--edge); gap:14px; font-size:.92rem; line-height:1.65 }
-  .identity img { border-radius:50% }
-  .identity a,.bio a { color:var(--accent); font-weight:600; text-decoration:underline; text-underline-offset:.2em }
-  html:not(.horizontal) nav { grid-column:1/-1; align-items:stretch; flex-direction:column; padding-block:20px; margin-inline:-8px; gap:3px }
-  html:not(.horizontal) .connect { display:flex; color:var(--muted); margin:0 0 16px -7px; gap:0 }
-  html:not(.horizontal) footer .tool { display:none }
-  .horizontal nav { order:-1 }
-  .horizontal .brand { order:-2 }
+  nav { order:-1 }
+  .brand { order:-2 }
 }
 .sky { padding:44px 0 24px }
 .mast { overflow-wrap:anywhere }
@@ -109,7 +86,7 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .landscape { position:relative; width:clamp(176px,18vw,245px); flex-shrink:0 }
 .landscape>img:not(.seal) { width:100%; height:auto; display:block; border-radius:3px }
 .landscape .seal { width:31%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) }
-.landscape .river,.landscape .sunset { aspect-ratio:1.5; object-fit:contain }
+.landscape .river,.landscape .sunset { aspect-ratio:3/2; object-fit:cover; object-position:center }
 .landscape .river { display:none!important }
 [data-theme=dark] .landscape .river { display:block!important }
 [data-theme=dark] .landscape .sunset { display:none!important }
@@ -141,22 +118,13 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .shelf::-webkit-scrollbar { display:none }
 .tools button:disabled { cursor:default; opacity:.36; transform:none }
 .album { min-width:0; scroll-snap-align:start; display:flex; flex-direction:column }
-.album .thumb { aspect-ratio:16/10; position:relative }
-html:not(.rows) .album .thumb { overflow:hidden }
-.thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left bottom; display:block }
+.album .thumb { aspect-ratio:3/2; flex:none; width:100%; overflow:hidden; position:relative; background:var(--soft) }
+.thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block }
 .blank { display:grid; place-content:center; font-size:2.5rem; color:var(--muted) }
 .album>div:last-child { padding:11px 22px 3px 0; position:relative; flex:1 }
 .album h3 { margin-top:2px; font-size:1rem; overflow-wrap:anywhere }
 .album time { font-size:.78rem; color:var(--muted) }
 .album .i-arrow-right { position:absolute; top:50%; right:2px; font-size:.85rem; color:var(--accent) }
-.rows .shelf,.rows .grid { display:block }
-.rows .album { padding:12px 0; border-top:1px solid var(--edge); flex-direction:row-reverse; gap:18px; align-items:center }
-.rows .album .thumb { width:146px; flex:none }
-.rows .thumb img { object-position:right center }
-.rows .album>div:last-child { display:grid; grid-template-columns:112px minmax(0,1fr); gap:18px; align-items:baseline; padding:12px 0 }
-.rows .album .icon.i-arrow-right { display:none }
-.rows .album h3 { font-size:1.09rem }
-.rows .shelf .album:nth-child(n+4),.rows .strip .tools { display:none }
 .choices { flex-wrap:wrap; padding:8px 0 20px; border-bottom:1px solid var(--edge); margin-bottom:24px }
 .choices button[aria-pressed="true"] { color:var(--accent); border-color:currentColor }
 .choices select+.action { margin-left:auto }
@@ -227,26 +195,20 @@ dialog::backdrop { background:#13203388 }
 @media (max-width:1099px) {
   :root { --header:64px; --gap:18px; --gutter:24px }
   .tool,.ui-close,summary,.choices button,.action,.choices select { min-height:44px; min-width:44px }
-  #menu-toggle { display:flex }
-  nav { display:none; position:absolute; inset:calc(100% + 6px) 16px auto auto; height:auto; margin:0; min-width:216px;
-    padding:9px; background:var(--paper); box-shadow:0 8px 30px #1b26321a; border:1px solid var(--edge); border-radius:8px; gap:3px }
-  nav.open { display:grid }
-  nav a { height:46px; gap:14px; padding:0 18px }
-  .horizontal .top { position:relative }
-  .horizontal .bar { display:grid; grid-template-columns:1fr auto; height:auto; row-gap:0 }
-  .horizontal .tools { height:var(--header) }
-  .horizontal #menu-toggle { display:none }
-  .horizontal nav { position:static; display:flex; grid-column:1/-1; flex-wrap:nowrap; overflow-x:auto; border:0; border-top:1px solid var(--edge);
+  .top { position:relative }
+  .bar { display:grid; grid-template-columns:1fr auto; height:auto; row-gap:0 }
+  .tools { height:var(--header) }
+  nav { position:static; display:flex; grid-column:1/-1; flex-wrap:nowrap; overflow-x:auto; border:0; border-top:1px solid var(--edge);
     border-radius:0; gap:12px; box-shadow:none; padding:2px 0; min-width:0; max-width:100%; scrollbar-width:thin }
-  .horizontal nav a { flex:none; padding:0 6px; font-size:.95rem; gap:6px }
-  .horizontal nav img { width:19px; height:19px }
+  nav a { flex:none; padding:0 6px; font-size:.95rem; gap:6px }
+  nav img { width:19px; height:19px }
   .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .shelf { grid-auto-columns:46% }
+  .shelf { grid-auto-columns:calc((100% - var(--gap)) / 2) }
 }
 @media (max-width:700px) {
   :root { font-size:16px; --header:58px; --gutter:17px; --gap:14px }
-  .horizontal nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; margin-inline:-8px; max-width:none; overflow:visible }
-  .horizontal nav a { flex-direction:column; justify-content:center; font-size:.8rem; height:52px; padding:0; gap:1px }
+  nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; margin-inline:-8px; max-width:none; overflow:visible }
+  nav a { flex-direction:column; justify-content:center; font-size:.8rem; height:52px; padding:0; gap:1px }
   .brand { font-size:15px; gap:7px }
   .brand img { width:23px; height:23px }
   .sky { padding:28px 0 12px }
@@ -267,13 +229,7 @@ dialog::backdrop { background:#13203388 }
   .strip .tools { gap:4px }
   .wrap>section { margin-top:20px }
   .grid { grid-template-columns:minmax(0,1fr) }
-  html:not(.rows) .grid .album .thumb:not(.blank) { aspect-ratio:auto }
-  html:not(.rows) .grid .album img { position:static; height:auto }
-  .shelf { grid-auto-columns:81% }
-  .rows .album { gap:12px }
-  .rows .album .thumb { width:104px }
-  .rows .album>div:last-child { padding:0; display:block }
-  .rows .album h3 { font-size:1rem }
+  .shelf { grid-auto-columns:100% }
   .choices { gap:8px }
   .choices select+.action { margin-left:0 }
   .choices select { max-width:132px }
@@ -286,7 +242,7 @@ dialog::backdrop { background:#13203388 }
   footer { font-size:.76rem; flex-wrap:wrap }
 }
 @media (max-width:365px) {
-  .horizontal nav a { font-size:.7rem }
+  nav a { font-size:.7rem }
   .brand { font-size:14px }
   .brand img { width:20px; height:20px }
   .strip { flex-wrap:wrap }

@@ -12,28 +12,7 @@
     button.setAttribute("aria-label", name);
     button.replaceChildren(icon(symbol));
   };
-  const menu = find("#menu"), toggle = find("#menu-toggle");
-  function showMenu(open) {
-    menu.classList.toggle("open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-    nameButton(toggle, open ? "关闭导航" : "打开导航", open ? "xmark" : "bars");
-  }
-  toggle.addEventListener("click", event => {
-    const open = !menu.classList.contains("open");
-    showMenu(open);
-    if (open && event.detail === 0) menu.querySelector("a").focus();
-  });
-  document.addEventListener("click", e => {
-    if (menu.classList.contains("open") && !e.composedPath().includes(toggle)) showMenu(false);
-  });
-  document.addEventListener("focusin", e => {
-    if (menu.classList.contains("open") && !menu.contains(e.target) && !toggle.contains(e.target)) showMenu(false);
-  });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && menu.classList.contains("open")) {
-      showMenu(false);
-      toggle.focus();
-    }
     if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey &&
         !e.target.closest("input,textarea,select,[contenteditable]") && !find("dialog[open]")) {
       e.preventDefault();
@@ -55,7 +34,7 @@
   observer.observe(find(".sky"));
 
   const shelf = find("#shelf");
-  if (shelf && !root.classList.contains("rows")) {
+  if (shelf) {
     const buttons = [...document.querySelectorAll("[data-turn]")];
     let frame = 0;
     function sync() {
@@ -64,8 +43,9 @@
       buttons[1].disabled = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2;
     }
     buttons.forEach(button => button.addEventListener("click", () => {
-      const step = shelf.children[1].offsetLeft - shelf.children[0].offsetLeft;
-      const columns = Math.max(1, Math.floor((shelf.clientWidth + parseFloat(getComputedStyle(shelf).gap) + 1) / step));
+      if (shelf.children.length < 2) return;
+      const step = shelf.children[1].getBoundingClientRect().left - shelf.children[0].getBoundingClientRect().left;
+      const columns = Math.max(1, Math.round((shelf.clientWidth + parseFloat(getComputedStyle(shelf).gap)) / step));
       shelf.scrollBy({ left: Number(button.dataset.turn) * step * columns,
         behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "instant" : "smooth" });
     }));
