@@ -151,7 +151,7 @@ article :is(a:not(.headerlink),summary a),.note-content a { color:var(--link); t
 article blockquote,article .marginnote:not([id]) { display:block; background:var(--soft); border-left:4px solid var(--muted); padding:.8em 1.2em; color:var(--muted); border-radius:0 10px 10px 0 }
 article img,article svg,article video,.note-content img { max-width:100%; height:auto }
 article img { cursor:zoom-in }
-article .marginnote img[src$="/author-avatar.jpg"] { display:block; width:96px; aspect-ratio:1; border-radius:50%; margin-bottom:10px }
+article .marginnote img[src$="-avatar.jpg"] { display:block; width:96px; aspect-ratio:1; border-radius:50%; margin-bottom:10px }
 @media (min-width:365px) and (max-width:1199px) {
   article .marginnote img[src$="/author-avatar.jpg"] { float:right; width:64px; margin:2px 0 2px 8px }
 }
@@ -168,6 +168,8 @@ article pre { padding:1em; border-radius:8px; tab-size:4 }
 .table-scroll thead,.table-scroll table:not(:has(thead)) tr:first-child { background:var(--soft); font-weight:600 }
 .table-scroll td p { margin:0 }
 .paper .marginnote[id] { display:none }
+article .marginnote:has(img[src$="-avatar.jpg"]) { display:flow-root }
+article .marginnote img[src$="/hs-avatar.jpg"] { margin:0 }
 .marginnote { font-size:.85rem; line-height:1.7; color:var(--muted) }
 .marginnote p { margin:.35em 0 }
 .footnote-ref-link { font-weight:650; padding:0 3px; background:var(--soft); border-radius:4px }

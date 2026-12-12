@@ -109,8 +109,8 @@ async function review(label, viewport) {
       if (route === "About") {
         assert(await page.locator('a[href^="mailto:"]').first().isVisible())
         const about=await page.locator("article").innerText()
-        assert(about.includes("sophomore, USTCer")&&about.includes("freshman, USTCer"))
-        assert(about.includes("目前准备哪天把头像换了")&&about.includes("后来还真把头像换了"))
+        assert(about.includes("→ sophomore")&&about.includes("freshman, USTCer"))
+        assert(about.includes("目前准备哪天把头像换了")&&!about.includes("后来还真把头像换了"))
         const avatar=page.locator('article img[src$="/author-avatar.jpg"]')
         assert.equal(await avatar.count(),1)
         const portrait=await avatar.evaluate(async img=>{
@@ -120,6 +120,9 @@ async function review(label, viewport) {
         })
         const side=label==="desktop"?96:64
         assert.deepEqual(portrait,["/imgs/author-avatar.jpg",640,side,side])
+        const old=page.locator('article .marginnote img[src="/assets/hs-avatar.jpg"]')
+        await old.evaluate(img=>img.decode())
+        assert.equal(await old.count(),1)
         result.about={portrait,background:nav.background}
         await page.evaluate(()=>document.documentElement.style.setProperty("--beige-0","#f8f4e6"))
         await screenshot(page,"blog-About-warm-"+label)
