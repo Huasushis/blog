@@ -239,8 +239,8 @@ function looseShift(cards){
   const x=offset(cards,"tx",w,x0,W)
   // A distant column can extend much higher or lower than the one being
   // read. Stop at the outer prints in this window, not at an empty corner.
-  const column=cards.filter(c=>c.tx+x>=x0+w/2 && c.tx+x<=W-w/2)
-  const visible=column.length?column:cards.filter(c=>c.tx+x>x0-w/2 && c.tx+x<W+w/2)
+  // Count even the sliver of a photo peeking in from either side.
+  const visible=cards.filter(c=>c.tx+x>x0-w/2 && c.tx+x<W+w/2)
   const y=offset(visible.length?visible:cards,"ty",h,y0,H)
   return {x,y}
 }

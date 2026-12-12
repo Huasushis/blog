@@ -265,7 +265,19 @@ export async function atlasReview(instance, label, visit, result) {
   const edgeTitle=mobile?"2023年10月9日模拟赛":"2023年12月29日总结"
   const edgeId=await $("#library").evaluate((el,title)=>JSON.parse(el.textContent).findIndex(r=>r.title===title),edgeTitle)
   const frame=await checkFrame(edgeId)
-  result.spreadTop={title:edgeTitle,clearance:Math.round(frame.y-root.y-23)}
+  const edgeClearance=async()=>await $(".plate:not(.departing)").evaluateAll((plates,{top,bottom})=>{
+    const rects=plates.map(p=>p.getBoundingClientRect())
+    return {count:rects.length,top:Math.min(...rects.map(r=>r.top-top)),bottom:Math.min(...rects.map(r=>bottom-r.bottom))}
+  },{top:root.y+23,bottom:box.y+box.height})
+  const atTop=await edgeClearance()
+  assert(atTop.count>0&&atTop.top>=0,"spread clipped a print at the upper stop")
+  await verifyDirections()
+  await stage.focus()
+  for(let n=0;n<19;n++)await page.keyboard.press("ArrowDown")
+  await shot("spread-bottom")
+  const atBottom=await edgeClearance()
+  assert(atBottom.count>0&&atBottom.bottom>=0,"spread clipped a caption at the lower stop")
+  result.spreadTop={title:edgeTitle,clearance:Math.round(frame.y-root.y-23),top:Math.round(atTop.top),bottom:Math.round(atBottom.bottom)}
   await verifyDirections()
   await reset()
   await tap("#spread");await shot("spread")
