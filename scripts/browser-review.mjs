@@ -66,6 +66,7 @@ async function review(label, viewport) {
     await page.locator("#month").selectOption("2023-10")
     await page.waitForFunction(() => document.querySelectorAll(".grid .album:not([hidden])").length === 28)
     await page.locator('button[data-year="2024"]').click()
+    await page.waitForFunction(() => document.querySelector(".grid .album:not([hidden])")?.dataset.year === "2024" && !document.querySelector("#month").value)
     await page.locator(".grid .album:visible").first().click()
     await checkShell()
     assert.match(await page.locator("h1").first().textContent(),/省选游记/)

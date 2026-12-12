@@ -85,9 +85,10 @@
         Boolean(selected.dataset.year && selected.dataset.year !== a.dataset.year);
     });
   }
-  filters.forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.year; }));
+  filters.forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.year; filter(); }));
   find("#month")?.addEventListener("change", e => {
     location.hash = e.target.value || filters.find(b => b.getAttribute("aria-pressed") === "true")?.dataset.year || "";
+    filter();
   });
   window.addEventListener("hashchange", filter);
   filter();

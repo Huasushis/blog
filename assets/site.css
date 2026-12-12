@@ -142,7 +142,8 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .tools button:disabled { cursor:default; opacity:.36; transform:none }
 .album { min-width:0; scroll-snap-align:start; display:flex; flex-direction:column }
 .album .thumb { aspect-ratio:16/10; position:relative }
-.thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left center; display:block }
+html:not(.rows) .album .thumb { overflow:hidden }
+.thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left bottom; display:block }
 .blank { display:grid; place-content:center; font-size:2.5rem; color:var(--muted) }
 .album>div:last-child { padding:11px 22px 3px 0; position:relative; flex:1 }
 .album h3 { margin-top:2px; font-size:1rem; overflow-wrap:anywhere }
@@ -244,6 +245,8 @@ dialog::backdrop { background:#13203388 }
 }
 @media (max-width:700px) {
   :root { font-size:16px; --header:58px; --gutter:17px; --gap:14px }
+  .horizontal nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; margin-inline:-8px; max-width:none; overflow:visible }
+  .horizontal nav a { flex-direction:column; justify-content:center; font-size:.8rem; height:52px; padding:0; gap:1px }
   .brand { font-size:15px; gap:7px }
   .brand img { width:23px; height:23px }
   .sky { padding:28px 0 12px }
@@ -264,6 +267,8 @@ dialog::backdrop { background:#13203388 }
   .strip .tools { gap:4px }
   .wrap>section { margin-top:20px }
   .grid { grid-template-columns:minmax(0,1fr) }
+  html:not(.rows) .grid .album .thumb:not(.blank) { aspect-ratio:auto }
+  html:not(.rows) .grid .album img { position:static; height:auto }
   .shelf { grid-auto-columns:81% }
   .rows .album { gap:12px }
   .rows .album .thumb { width:104px }
@@ -281,6 +286,7 @@ dialog::backdrop { background:#13203388 }
   footer { font-size:.76rem; flex-wrap:wrap }
 }
 @media (max-width:365px) {
+  .horizontal nav a { font-size:.7rem }
   .brand { font-size:14px }
   .brand img { width:20px; height:20px }
   .strip { flex-wrap:wrap }
