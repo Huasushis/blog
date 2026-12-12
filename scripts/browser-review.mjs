@@ -109,8 +109,8 @@ async function review(label, viewport) {
       if (route === "About") {
         assert(await page.locator('a[href^="mailto:"]').first().isVisible())
         const about=await page.locator("article").innerText()
-        assert(about.includes("sophomore, USTCer")&&!about.includes("freshman"))
-        assert(!about.includes("目前准备哪天把头像换了"))
+        assert(about.includes("sophomore, USTCer")&&about.includes("freshman, USTCer"))
+        assert(about.includes("目前准备哪天把头像换了")&&about.includes("后来还真把头像换了"))
         const avatar=page.locator('article img[src$="/author-avatar.jpg"]')
         assert.equal(await avatar.count(),1)
         const portrait=await avatar.evaluate(async img=>{
