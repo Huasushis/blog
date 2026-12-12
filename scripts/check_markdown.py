@@ -105,6 +105,7 @@ $$
     assert typ_soup.select_one(".byline a")["href"] == "/Archive/first/"
     assert "Test" not in BeautifulSoup((site/"Muse/index.html").read_text(encoding="utf-8"),"html.parser").main.get_text()
     assert len(BeautifulSoup((site/"Archive/index.html").read_text(encoding="utf-8"),"html.parser").select(".pack"))==2
+    assert len(BeautifulSoup((site/"Photos/index.html").read_text(encoding="utf-8"),"html.parser").select(".album")) == 2
     assert (site/"Archive/second/index.html").exists() and (site/"Page/2/index.html").exists()
     seen = []
     for page in ("index.html","Page/2/index.html"):
@@ -114,6 +115,7 @@ $$
     env["SITE_PREVIEW"]="false"
     build()
     assert not output.exists()
+    assert "markdown-check" not in (site/"Photos/index.html").read_text(encoding="utf-8")
     assert not (root/"_site/Blog/markdown-check/assets/test.txt").exists()
     assert not (root/"_site/Blog/markdown-check/assets/deep/nested/test.txt").exists()
     assert "Markdown verification fixture" not in (root/"_site/search.json").read_text(encoding="utf-8")

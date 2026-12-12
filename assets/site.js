@@ -33,26 +33,6 @@
   const observer = new IntersectionObserver(([entry]) => up.hidden = entry.isIntersecting);
   observer.observe(find(".sky"));
 
-  for (const shelf of document.querySelectorAll(".shelf")) {
-    const buttons = [...shelf.parentElement.querySelectorAll("[data-turn]")];
-    let frame = 0;
-    function sync() {
-      frame = 0;
-      buttons[0].parentElement.hidden = shelf.scrollWidth <= shelf.clientWidth + 2;
-      buttons[0].disabled = shelf.scrollLeft < 2;
-      buttons[1].disabled = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2;
-    }
-    buttons.forEach(button => button.addEventListener("click", () => {
-      if (shelf.children.length < 2) return;
-      const step = shelf.children[1].getBoundingClientRect().left - shelf.children[0].getBoundingClientRect().left;
-      const columns = Math.max(1, Math.round((shelf.clientWidth + parseFloat(getComputedStyle(shelf).gap)) / step));
-      shelf.scrollBy({ left: Number(button.dataset.turn) * step * columns,
-        behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "instant" : "smooth" });
-    }));
-    shelf.addEventListener("scroll", () => { frame ||= requestAnimationFrame(sync); }, {passive:true});
-    new ResizeObserver(sync).observe(shelf);
-    sync();
-  }
   const filters = [...document.querySelectorAll("button[data-year]")];
   function filter() {
     if (location.pathname === "/Archive/" && /^#\d{4}(-\d{2})?$/.test(location.hash)) {

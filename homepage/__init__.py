@@ -1,6 +1,6 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
 from datetime import datetime
-from itertools import groupby, islice
+from itertools import islice
 from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
@@ -51,7 +51,7 @@ def page(title, path, mast, body, *, meta="", kind=""):
 <link rel="icon" href="/assets/favicon.ico">{meta}
 <script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
 <script defer src="/assets/site.js"></script></head><body class="{kind}">
-{navigation("" if section == "Page" else section)}<main><div class="sky"><div class="mast">{mast}</div></div>
+{navigation("" if section in ("Page", "Photos") else section)}<main><div class="sky"><div class="mast">{mast}</div></div>
 <div class="wrap">{body}</div></main>
 <footer><span>© Huasushis</span><span>建于乙巳年岁除</span>
 <a class="tool" aria-label="GitHub" title="GitHub" href="https://github.com/Huasushis">{icon("github")}</a>
@@ -67,10 +67,11 @@ def post_card(post):
     pin = icon("bookmark") if post.get("pinned") and not post.get("pack") else ""
     description = f'<p>{e(post["description"])}</p>' if post.get("description") else ""
     category = f'<span class="category">{e(post["category"])}</span>' if not post.get("pack") else ""
-    tail = picture(post) if post.get("cover") else category
-    return f"""<a class="post surface {post['section']}" href="{e(post['url'])}">
-<div class="post-meta"><time>{pin}{stamp}</time><strong>{name}{draft}</strong></div>
-<div class="summary"><h2>{e(post['title'])} {icon("arrow-up-right-from-square")}</h2>{description}</div>{tail}</a>"""
+    photo = picture(post) if post.get("cover") else ""
+    shown = " illustrated" if photo else ""
+    return f"""<a class="post surface{shown} {post['section']}" href="{e(post['url'])}">
+{photo}<div class="summary"><div class="post-meta"><time>{pin}{stamp}</time><strong>{name}{draft}</strong>{category}</div>
+<h2>{e(post['title'])}</h2>{description}</div>{icon("arrow-right")}</a>"""
 
 
 def collection(posts):
@@ -96,21 +97,40 @@ def archive_card(post, eager=False, show_section=False):
 {picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
 
 
-def stream(posts):
-    """Keep the reading order. Only fold consecutive illustrated entries into a strip."""
-    parts = []
-    for illustrated, group in groupby(posts, lambda p: bool(p.get("cover")) and not p.get("pinned")):
-        entries = list(group)
-        if not illustrated or len(entries) < 3:
-            parts.extend(post_card(p) for p in entries)
-            continue
-        key = f"shelf-{len(parts)}"
-        controls = button("chevron-left", "上一组", f'data-turn="-1" aria-controls="{key}"')
-        controls += button("chevron-right", "下一组", f'data-turn="1" aria-controls="{key}"')
-        cards = "".join(archive_card(p, i < 3, True) for i, p in enumerate(entries))
-        parts.append(f'<div class="film"><div class="tools">{controls}</div>'
-                     f'<div class="shelf" id="{key}" tabindex="0">{cards}</div></div>')
-    return '<div class="posts">' + "".join(parts) + '</div>'
+def feed(posts, number, size, pictures=False):
+    def url(n):
+        if pictures:
+            return "/Photos/" if n == 1 else f"/Photos/{n}/"
+        return "/" if n == 1 else f"/Page/{n}/"
+
+    start = (number - 1) * size
+    subset = posts[start:start + size]
+    if pictures:
+        cards = "".join(archive_card(p, i < 3, True) for i, p in enumerate(subset))
+        listing = f'<div class="grid photo-index">{cards}</div>'
+    else:
+        listing = collection(subset)
+    pages = (len(posts) + size - 1) // size
+    if pages <= 1:
+        return listing
+    pager = []
+    if number > 1:
+        pager.append(f'<a class="action" rel="prev" href="{url(number-1)}">{icon("arrow-left")} 上一页</a>')
+    pager.append(f'<span>{number} / {pages}</span>')
+    if number < pages:
+        pager.append(f'<a class="action" rel="next" href="{url(number+1)}">下一页 {icon("arrow-right")}</a>')
+    return listing + '<div class="pager">' + ''.join(pager) + '</div>'
+
+
+def switches(count, illustrated, pictures):
+    def tab(label, url, symbol, current):
+        active = ' aria-current="page"' if current else ""
+        return f'<a class="action" href="{url}"{active}>{icon(symbol)}{label}</a>'
+    items = tab(f"全部 {count}", "/", "list", not pictures)
+    if illustrated:
+        items += tab(f"看图 {illustrated}", "/Photos/", "images", pictures)
+    return (f'<div class="strip modes">{items}'
+            f'<a class="action" href="/Topics/">{icon("hashtag")}按主题</a></div>')
 
 
 def years(entries):
@@ -133,7 +153,7 @@ def directory(groups, manifest):
 def render_indexes(site, posts, archive, manifest):
     # A draft-only pack or the last page can disappear between two incremental builds.
     # Remove only the index files this renderer marked, never the archived articles.
-    for pattern in ("Page/*/index.html", "Archive/*/index.html"):
+    for pattern in ("Page/*/index.html", "Archive/*/index.html", "Photos/index.html", "Photos/*/index.html"):
         for previous in site.glob(pattern):
             if previous.is_file() and not previous.is_symlink() and previous.resolve().is_relative_to(site.resolve()):
                 with previous.open(encoding="utf-8") as handle:
@@ -141,7 +161,7 @@ def render_indexes(site, posts, archive, manifest):
                         previous.unlink()
 
     def save(key, title, mast, body, kind="", meta=""):
-        if key.startswith(("Page/", "Archive/")):
+        if key == "Photos" or key.startswith(("Page/", "Photos/", "Archive/")):
             meta = '<meta name="generated-index" content="catalog">' + meta
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
@@ -160,23 +180,17 @@ def render_indexes(site, posts, archive, manifest):
 <div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
 <figure class="mast-art"><img class="seal" src="/assets/home-mark.png" width="140" height="140" alt=""></figure>"""
     ordered = posts + entries
-    size = 8
-    pages = max(1, (len(ordered) + size - 1) // size)
-    for number in range(1, pages + 1):
-        key = "" if number == 1 else f"Page/{number}"
-        current = ordered[(number - 1)*size:number*size]
-        heading = "最近发布" if number == 1 else "往期文章"
-        news = f'<div class="strip"><h2>{heading}</h2><a class="action" href="/Topics/">按主题 {icon("arrow-right")}</a></div>'
-        pager = []
-        if number > 1:
-            href = "/" if number == 2 else f"/Page/{number-1}/"
-            pager.append(f'<a class="action" rel="prev" href="{href}">{icon("arrow-left")} 上一页</a>')
-        if pages > 1:
-            pager.append(f'<span>{number} / {pages}</span>')
-        if number < pages:
-            pager.append(f'<a class="action" rel="next" href="/Page/{number+1}/">下一页 {icon("arrow-right")}</a>')
-        body = news + stream(current) + '<div class="pager">' + ''.join(pager) + '</div>'
-        save(key, "新子文鉴" if not key else f"第 {number} 页 · 新子文鉴", intro, body, "home", info)
+    photos = [p for p in ordered if p.get("cover")]
+    for pictures, items, size in [(False, ordered, 8), (True, photos, 9)]:
+        if pictures and not items:
+            continue
+        for number in range(1, max(1, (len(items) + size - 1) // size) + 1):
+            key = ("Photos" if pictures else "") if number == 1 else f'{"Photos" if pictures else "Page"}/{number}'
+            title = "看图 · 新子文鉴" if pictures else "新子文鉴"
+            if number != 1:
+                title = f"第 {number} 页 · {title}"
+            body = switches(len(ordered), len(photos), pictures) + feed(items, number, size, pictures)
+            save(key, title, intro, body, "home", info)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
         save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))
