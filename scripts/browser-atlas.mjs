@@ -69,6 +69,37 @@ export async function atlasReview(instance, label, visit, result) {
   await shot("start");await checkCaption()
   const mem=await sample(instance,"plot",true)
   const sel=".plate[data-selected]"
+  async function verifyDirections(){
+    const state=await page.evaluate(()=>{
+      const piles=[...document.querySelectorAll(".plate")]
+      const directions=[...document.querySelectorAll("#directions button")]
+      return {
+        visible:piles.reduce((n,p)=>n+Number(p.querySelector(".members").textContent),0),
+        hidden:directions.reduce((n,b)=>n+Number(b.dataset.count),0)
+      }
+    })
+    assert.equal(state.visible+state.hidden,await total(),"directions must partition the filtered set")
+    return state
+  }
+  const edges=await verifyDirections()
+  assert(edges.hidden>0)
+  await tap(sel);await shot("unselected")
+  assert.equal(await $(sel).count(),0)
+  assert.equal(await $("#article h2").count(),0)
+  assert(await $('[data-links="related"] path').count()>0,"missing persistent links")
+  assert(await $('[data-links="beyond"] path').count()>0,"missing edge hints")
+  await verifyDirections()
+  const jump=await $("#directions button").first().getAttribute("data-jump")
+  await tap("#directions button")
+  await wait()
+  assert.equal(await $(sel).getAttribute("data-id"),jump)
+  await verifyDirections()
+  await reset()
+  const blank=local({x:box.width*.57,y:box.height*.18})
+  await page.mouse.click(blank.x,blank.y)
+  await wait()
+  assert.equal(await $(sel).count(),0,"blank area should clear the preview")
+  await reset()
   const selected=await center(sel)
   await drag(selected,{x:selected.x-50,y:selected.y+35},true)
   const moved=await center(sel)
@@ -141,6 +172,7 @@ export async function atlasReview(instance, label, visit, result) {
   assert.equal(await $("#tokens button").count(),2)
   result.slices={date:n,dateAndKind:narrow.length}
   await shot("two-cuts")
+  await verifyDirections()
   const handle=await center('#tokens [data-k="time"]')
   const drop=local({x:box.width*.40,y:box.height*.47})
   await drag(handle,drop,true)
@@ -170,6 +202,11 @@ export async function atlasReview(instance, label, visit, result) {
   await reset()
   if(mobile){
     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5})
+    const focus=await center(sel)
+    await touch("touchStart",[focus]);await touch("touchEnd")
+    await wait()
+    assert.equal(await $(sel).count(),0)
+    await reset()
     const pinch=(d)=>[local({x:box.width*.54-d,y:box.height*.52-40}),local({x:box.width*.54+d,y:box.height*.52+40})]
     await touch("touchStart",pinch(28))
     for(const n of [38,55,72,90,105])await touch("touchMove",pinch(n))
@@ -202,6 +239,6 @@ export async function atlasReview(instance, label, visit, result) {
   const after=await sample(instance,"after",true)
   const rest=await idle(instance,2600)
   result.atlas={mem,after,rest}
-  result.checks.push("article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
+  result.checks.push("toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
   if(mobile)result.checks.push("two-pointer touchscreen pinch, touch axis drag")
 }

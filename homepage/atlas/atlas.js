@@ -56,7 +56,7 @@ const format=(k,n)=>lists[k]?lists[k][n]??"":k==="time"?iso(n):Math.round(n)+" �
 const side=d=>d==="x"?"y":"x"
 const dirs=["x","y"]
 let W,H,mobile,O,tab,axes={},zoom,level,chosen,rowsInView=[],filters={},pending=null
-let active=[],grab=null,swipe=null,focusItem=null,dragPhoto=null
+let lastViewed=-1,active=[],grab=null,swipe=null,focusItem=null,dragPhoto=null
 const stacks={},fields={},nodes=new Map()
 let raf=0,dirty=false,previous=0,lastTurn=null
 function current(d){return stacks[d][0]}
@@ -90,7 +90,7 @@ function bound(k,d) {
 function reset() {
   stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
   stacks.y=mobile?["kind","tag"]:["kind"]
-  zoom=1;level="print";chosen=initial.id;filters={};pending=null;lastTurn=null
+  zoom=1;level="print";chosen=lastViewed=initial.id;filters={};pending=null;lastTurn=null
   for(const k in names)fields[k]={power:1,start:k==="time"?initial.time-(mobile?20:36.8):k==="size"?-420:k==="kind"?-1.03:initial.v[k]-.8,float:null}
   refresh()
 }
@@ -130,7 +130,8 @@ function summary(k,values){
 function refresh(){
   clearBrush()
   rowsInView=rows.filter(r=>Object.entries(filters).every(([k,v])=>matches(r,k,v)))
-  if(!rowsInView.includes(rows[chosen]))chosen=rowsInView[0]?.id??-1
+  if(chosen!==-1 && !rowsInView.includes(rows[chosen]))chosen=rowsInView[0]?.id??-1
+  if(chosen!==-1)lastViewed=chosen
   $("count").textContent=rowsInView.length+" 篇"
   $("filter").classList.toggle("on",!!Object.keys(filters).length)
   const strip=$("tokens")
@@ -155,11 +156,16 @@ function refresh(){
 }
 function preview(){
   const r=rows[chosen],body=$("article")
-  $("prev").disabled=$("next").disabled=rowsInView.length<2
+  $("prev").disabled=$("next").disabled=rowsInView.length<(r?2:1)
   $("category").textContent=r?.kind??""
   $("date").textContent=r?.date.replaceAll("-",".")??""
   body.replaceChildren()
-  if(!r){body.append(make("p","没有匹配的文章"));return}
+  $("category").hidden=!r
+  if(!r){
+    if(!rowsInView.length)body.append(make("p","没有匹配的文章"))
+    else $("date").textContent=rowsInView.length+" 篇"
+    return
+  }
   const a=make("a")
   const h=make("h2")
   const colon=r.title.indexOf("：")
@@ -182,13 +188,23 @@ function center(r){
 }
 function select(r,reveal=false){
   if(!r)return
-  chosen=r.id
+  chosen=lastViewed=r.id
   if(reveal)center(r)
   preview();request()
 }
+function deselect(){
+  if(chosen<0)return
+  chosen=-1
+  preview();request()
+}
+function toggle(r){
+  if(chosen===r.id)deselect()
+  else select(r)
+}
 function step(n){
   const list=rowsInView
-  if(list.length)select(list[(list.indexOf(rows[chosen])+list.length+n)%list.length],true)
+  const i=list.indexOf(rows[lastViewed])
+  if(list.length)select(list[i<0?(n>0?0:list.length-1):(i+list.length+n)%list.length],true)
 }
 $("prev").onclick=()=>step(-1)
 $("next").onclick=()=>step(1)
@@ -280,7 +296,7 @@ $("help").onclick=()=>{
     ["移动和缩放","拖空白处或用触控板双指平移。滚轮、触控板捏合、手机双指缩放都以手势中心为准。拖日期文字移动刻度，指向刻度缩放只改变那根轴。"],
     ["筛选切片","从轴线内侧的刻度拖出一段，推到左上角斜轴，或点圆心固定。不同维度同时生效，换轴后保留。"],
     ["取回切片","把上方的条件拖回画布，或点一下解除。拉斜轴末端可取回最后一层。拖回顶端松手会保留原来的条件。"],
-    ["读文章","点照片预览，拖照片会牵动近邻。数字是同一摞的篇数，点数字可逐篇选。位置按第一枚标签排列，筛选查所有标签。"],
+    ["读文章","点照片预览，再点一次或点空白处取消。拖照片会牵动近邻。灰线连接相关文章，沿边缘箭头可找回画面外的文章。相框角上的数字可以展开整摞。位置按第一枚标签排列，筛选查所有标签。"],
     ["键盘","方向键平移，+ 和 − 缩放，0 复位，/ 查找。Tab 移到轴签按回车选择，按空格交换方向。"]
   ])pick.append(make("h3",action),make("p",explanation))
 }
@@ -502,7 +518,12 @@ function shift(point,start,stop,half) {
   if(point>stop)return point-cushion
   return clamp(point,start+cushion,stop-cushion)
 }
+// Each pile is either on screen or in exactly one outward direction.
+// Work from the same filtered, projected piles as the photos, including
+// piles moved by collision resolution. Off-screen articles need no DOM.
+let beyond=[],guides=[],connections=[]
 function plan(){
+  beyond=[]
   const w=baseWidth(),kx=current("x"),ky=current("y")
   const groups=new Map()
   const xstep=bucket(kx,"x",w),ystep=bucket(ky,"y",w)
@@ -516,7 +537,7 @@ function plan(){
   const handoff=transition(ax,ay)
   const data=[]
   for(const items of groups.values()) {
-    const r=items.includes(rows[chosen])?rows[chosen]:items[0]
+    const r=items.includes(rows[lastViewed])?rows[lastViewed]:items[0]
     const selected=r.id===chosen
     const dx=at(kx,"x",r.v[kx]),dy=at(ky,"y",r.v[ky])
     // The selected card is attached to exact intercepts, irrespective of overlap displacement.
@@ -549,7 +570,10 @@ function plan(){
         ty=shift(ty,O.y+23,H,h/2)
       }
     }
-    if(tx< -size || tx>W+size || ty< -h || ty>H+h)continue
+    if(tx< -size || tx>W+size || ty< -h || ty>H+h){
+      beyond.push({r,items,tx,ty})
+      continue
+    }
     data.push({r,items,selected,tx,ty,w:size,h,rim,font,dx,dy})
   }
   // Extremely oblique projections temporarily collapse distances. Bound the
@@ -578,7 +602,11 @@ function plan(){
       }
     }
   }
-  return kept.filter(g=>g.tx+g.w/2>O.x+14 && g.tx-g.w/2<W && g.ty+g.h/2>O.y+23 && g.ty-g.h/2<H)
+  return kept.filter(g=>{
+    const visible=g.tx+g.w/2>O.x+(mobile?14:21) && g.tx-g.w/2<W && g.ty+g.h/2>O.y+23 && g.ty-g.h/2<H
+    if(!visible)beyond.push(g)
+    return visible
+  })
 }
 function makePlate(plan,spawn){
   const {r}=plan
@@ -631,11 +659,72 @@ function updatePhotos(){
   $("empty").hidden=active.length>0
   $("empty").textContent=rowsInView.length?"找回文章":"没有匹配 · 清空筛选"
   // Use real high-dimensional nearest neighbors, never all-to-all visual edges.
+  const pairs=new Set()
+  connections=[]
   for(const p of active) {
     const scores=new Map(p.r.near.map(([id,v])=>[id,v]))
     p.neighbors=active.filter(q=>q!==p && scores.has(q.r.id))
       .sort((q,b)=>scores.get(b.r.id)-scores.get(q.r.id)).slice(0,2)
       .map(q=>({node:q,weight:scores.get(q.r.id)}))
+    const q=p.neighbors[0]?.node
+    if(q){
+      const key=[p.r.id,q.r.id].sort((a,b)=>a-b).join("/")
+      if(!pairs.has(key)){pairs.add(key);connections.push([p,q])}
+    }
+  }
+  directions()
+}
+const navLabels={left:"左",right:"右",up:"上",down:"下"}
+const navAngles={left:180,right:0,up:-90,down:90}
+function directions(){
+  const x0=O.x+(mobile?14:21),y0=O.y+23,w=W-x0,h=H-y0
+  const compass=$("directions")
+  const slots={}
+  for(const g of beyond){
+    const x=(g.tx-x0)/w-.5,y=(g.ty-y0)/h-.5
+    const dir=Math.abs(x)>Math.abs(y)?(x>0?"right":"left"):(y>0?"down":"up")
+    const score=Math.hypot(x,y)
+    const slot=slots[dir]??={count:0,score:Infinity}
+    slot.count+=g.items.length
+    if(score<slot.score)Object.assign(slot,{score,g})
+  }
+  guides=[]
+  for(const dir of Object.keys(navLabels)){
+    const slot=slots[dir]
+    let b=compass.querySelector('[data-dir="'+dir+'"]')
+    if(!slot){b?.remove();continue}
+    if(!b){
+      b=button("")
+      b.dataset.action="jump"
+      b.dataset.dir=dir
+      b.style.setProperty("--turn",navAngles[dir]+"deg")
+      b.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-6-6 6 6-6 6"/></svg>'
+      compass.append(b)
+    }
+    const {count,g}=slot
+    b.title=b.ariaLabel=navLabels[dir]+"方还有 "+count+" 篇 · "+g.r.title
+    b.dataset.count=count
+    b.dataset.jump=g.r.id
+    const horiz=dir==="left"||dir==="right"
+    const pref=horiz?clamp((g.ty-y0)/h,.13,.87):clamp((g.tx-x0)/w,.13,.87)
+    // Stay on this edge, moving only enough to clear a caption or a tab.
+    let best=Infinity,point
+    for(let i=2;i<=18;i++){
+      const t=i/20
+      const x=horiz?(dir==="left"?x0+23:W-20):x0+t*w
+      const y=horiz?y0+t*h:(dir==="up"?y0+20:H-20)
+      const overlap=active.some(p=>Math.abs(p.tx-x)<p.w/2+19 && Math.abs(p.ty-y)<p.h/2+18)
+      const close=guides.some(p=>Math.hypot(p.x-x,p.y-y)<42)
+      const cost=Math.abs(t-pref)+(overlap?2:0)+(close?4:0)
+      if(cost<best){best=cost;point={x,y}}
+    }
+    b.style.left=px(point.x);b.style.top=px(point.y)
+    let from=null,min=Infinity
+    for(const p of active){
+      const distance=Math.hypot(p.tx-point.x,p.ty-point.y)
+      if(distance<min){min=distance;from=p}
+    }
+    guides.push({...point,from})
   }
 }
 function wire(start,end,color,bow,width){
@@ -644,15 +733,17 @@ function wire(start,end,color,bow,width){
 }
 function threads(){
   const p=dragPhoto||focusItem
-  if(!p || level==="index"){$("lines").replaceChildren();return}
-  let out=""
-  const speed=clamp(Math.hypot(p.vx,p.vy)*.002,0,1)
-  if(level==="print"){
-    for(const {node:q} of p.neighbors){
-      if(dist(p,q)>W*.85)continue
-      out+=wire(p,q,"var(--outline)",dragPhoto?7:40,1)
-    }
+  let out='<g stroke-linecap="round" opacity=".78" data-links="related">'
+  if(level!=="index")for(const [a,b] of connections){
+    out+=wire(a,b,"var(--outline)",dragPhoto?6:Math.min(30,dist(a,b)*.09),1.25)
   }
+  out+='</g><g stroke-dasharray="4 4" opacity=".8" data-links="beyond">'
+  for(const q of guides){
+    if(q.from)out+=wire(q.from,q,"var(--outline)",0,1.1)
+  }
+  out+="</g>"
+  if(!p || level==="index"){$("lines").innerHTML=out;return}
+  const speed=clamp(Math.hypot(p.vx,p.vy)*.002,0,1)
   for(const d of dirs){
     const a=axes[d],u=at(a.key,d,p.r.v[a.key])
     if(u<0||u>a.length-tab)continue
@@ -754,7 +845,8 @@ $("plus").onclick=()=>zoomAt(centerPoint(),1.35)
 $("minus").onclick=()=>zoomAt(centerPoint(),1/1.35)
 $("zoom").onclick=()=>zoomAt(centerPoint(),1/zoom)
 $("home").onclick=reset
-$("empty").onclick=()=>{if(!rowsInView.length){filters={};refresh()}if(rows[chosen]){for(const k in fields)fields[k].float=null;center(rows[chosen]);request()}}
+$("empty").onclick=()=>{if(!rowsInView.length){filters={};refresh()}const r=rows[chosen]||rowsInView.find(r=>r.id===lastViewed)||rowsInView[0]
+  if(r){for(const k in fields)fields[k].float=null;center(r);request()}}
 // Use Pointer Events for a pen, mouse and fingers. Gesture capture belongs to
 // the drawing surface only, leaving page scrolling and browser zoom elsewhere.
 const fingers=new Map()
@@ -806,7 +898,7 @@ function start(e){
   const obj=plate?nodes.get(Number(plate.dataset.id)):null
   const v=target?.value
   const key=type==="unpin"?(target?.k||lastCut()):target?.k
-  grab={id:e.pointerId,p,last:p,type,d,k:key,a,obj,val:v,
+  grab={id:e.pointerId,p,last:p,type,d,k:key,a,obj,val:v,jump:target?.jump,
     pos:obj?{x:obj.x,y:obj.y}:null,
     from:a?(v==null||v===""?along(a,p):at(a.key,d,Number(v))):0}
   if(!["slice","depth"].includes(type)&&pending){clearBrush();request()}
@@ -864,7 +956,7 @@ function change(e){
     }
   }
   const a=g.a
-  if(g.type==="pan"||g.type==="scroll"||g.type==="members"){
+  if(g.type==="pan"||g.type==="scroll"||g.type==="members"||g.type==="jump"){
     pan(p.x-g.last.x,p.y-g.last.y,g.type==="scroll"?g.d:null)
   }else if(g.type==="photo"){
     dragPhoto.x=g.pos.x+dx;dragPhoto.y=g.pos.y+dy
@@ -898,20 +990,20 @@ function tap(g,e){
   else if(type==="unpin")unpin(k)
   else if(type==="depth"||type==="slice")pin()
   else if(type==="members")index(obj.items,true)
+  else if(type==="jump")select(rows[g.jump],true)
   else if(type==="photo"){
     if(level!=="print"){
       const target=level==="index" ? .43 : 1
       zoomAt(g.p,target/zoom)
       select(obj.r,true)
-    }else if(obj.selected&&obj.items.length>1)index(obj.items,true)
-    else select(obj.r)
+    }else toggle(obj.r)
   }else if(type==="brush"||type==="scroll") {
     const v=g.val!==""&&g.val!=null?at(a.key,d,Number(g.val)):g.from
     brush(a,v,v)
   }else if(type==="pan"){
     if(lastPoint&&dist(lastPoint,g.p)<27&&e.timeStamp-lastTap<340){
       zoomAt(g.p,1.65);lastTap=0
-    }else{lastTap=e.timeStamp;lastPoint=g.p}
+    }else{lastTap=e.timeStamp;lastPoint=g.p;deselect()}
   }
 }
 function finish(e){
@@ -940,11 +1032,12 @@ for(const type of ["pointerup","pointercancel","lostpointercapture"])stage.addEv
 stage.addEventListener("click",e=>{
   if(e.detail!==0)return
   if(under(e)?.action==="unpin"){unpin(under(e).k);return}
+  if(under(e)?.action==="jump"){select(rows[under(e).jump],true);return}
   const el=e.target.closest(".plate")
   if(el){
     const obj=nodes.get(Number(el.dataset.id))
     if(e.target.closest(".members"))index(obj.items,true)
-    else select(obj.r)
+    else toggle(obj.r)
   }
 })
 stage.addEventListener("wheel",e=>{
@@ -986,7 +1079,10 @@ document.addEventListener("keydown",e=>{
   if(e.key==="/"){
     e.preventDefault();e.stopImmediatePropagation();index();return
   }
-  if(e.key==="Escape"){clearBrush();clearGrab();request();return}
+  if(e.key==="Escape"){
+    if(!pending&&!grab)deselect()
+    clearBrush();clearGrab();request();return
+  }
   const key=e.target.closest("[data-axis]")?.dataset
   if(key&&(e.key==="Enter"||e.key===" ")){
     e.preventDefault()

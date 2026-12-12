@@ -141,3 +141,12 @@
 #stage.pulling:not(.taking) #readout {bottom:auto;top:4px;left:auto;right:12px;translate:0 0}
 #stage.taking #readout {width:max-content}
 #stage.taking #floating-cut {transform:translate(0,-25px) rotate(-5deg)}
+
+#directions {position:absolute;inset:0;pointer-events:none;z-index:5}
+#directions button {position:absolute;translate:-50% -50%;display:grid;place-items:center;
+ color:var(--muted);width:40px;height:40px;pointer-events:auto;cursor:pointer}
+#directions svg {width:22px;height:22px;transform:rotate(var(--turn));background:var(--paper);
+ border-radius:50%;stroke:currentColor;stroke-width:1.45;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#directions button:is(:hover,:focus-visible) {color:var(--berry)}
+#category[hidden] {display:none}
+#category[hidden]+#prev {margin-left:auto}
