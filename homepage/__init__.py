@@ -131,7 +131,18 @@ def directory(groups, manifest):
 
 
 def render_indexes(site, posts, archive, manifest):
+    # A draft-only pack or the last page can disappear between two incremental builds.
+    # Remove only the index files this renderer marked, never the archived articles.
+    for pattern in ("Page/*/index.html", "Archive/*/index.html"):
+        for previous in site.glob(pattern):
+            if previous.is_file() and not previous.is_symlink() and previous.resolve().is_relative_to(site.resolve()):
+                with previous.open(encoding="utf-8") as handle:
+                    if '<meta name="generated-index"' in handle.read(800):
+                        previous.unlink()
+
     def save(key, title, mast, body, kind="", meta=""):
+        if key.startswith(("Page/", "Archive/")):
+            meta = '<meta name="generated-index" content="catalog">' + meta
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(page(title, f"/{key}/" if key else "/", mast, body,
