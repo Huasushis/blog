@@ -143,7 +143,7 @@ def build_markdown(site):
         destination.write_text(page, encoding="utf-8")
 
 
-def add_cover(post, source, data, site):
+def add_cover(post, source, data):
     cover = data.get("cover")
     if not cover:
         return
@@ -153,7 +153,8 @@ def add_cover(post, source, data, site):
     relative = image.relative_to("content")
     if (not image.resolve().is_relative_to(source.parent.resolve() / "assets")
             or image.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
-            or not image.is_file() or not (site / relative).is_file() or not asset_visible(image)):
+            or any(part.startswith("_") for part in relative.parts)
+            or not image.is_file() or not asset_visible(image)):
         raise ValueError(f"头图不可用 — {image}")
     post.update(cover="/" + quote(relative.as_posix()), coverAlt=str(data.get("cover_alt") or ""))
 
@@ -188,7 +189,7 @@ def finalize(site):
                         pinned=bool(data.get("pinned", False)), draft=bool(data.get("draft", False)))
             post["place"] = str(data.get("place") or "")
             post["timezone"] = str(data.get("timezone") or "Asia/Shanghai")
-            add_cover(post, source, data, site)
+            add_cover(post, source, data)
             archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
             raw = target.read_text(encoding="utf-8")
             rendered = render_reader(raw, post["url"], post)

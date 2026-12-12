@@ -95,6 +95,8 @@ $$
     assert "Markdown verification fixture" in (root/"_site/index.html").read_text(encoding="utf-8")
     assert (root/"_site/Blog/markdown-check/assets/deep/nested/test.txt").exists()
     assert soup.select_one("article img.original")["alt"]=="Markdown test photo"
+    assert (root/"_site/Blog/markdown-check/assets/头 图.jpg").read_bytes() == (post/"assets/头 图.jpg").read_bytes()
+    assert (root/"_site/Muse/test-typst/assets/cover.jpg").read_bytes() == (typ/"assets/cover.jpg").read_bytes()
     assert "%20" in soup.select_one("article img.original")["src"]
     site = root/"_site"
     typ_page = site/"Muse/test-typst/index.html"
