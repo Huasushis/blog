@@ -227,7 +227,7 @@ article figure[role=math]>svg,article .math.block mjx-container>svg { max-width:
 summary { display:inline-flex; gap:10px; list-style:none }
 summary::-webkit-details-marker { display:none }
 /* Keep the original image separate from article styles and its intrinsic frame. */
-html:has(.photo-view[open], .note-sheet[open]) { overflow:hidden }
+html:has(.photo-view[open], .note-sheet[open]) { overflow:hidden; scrollbar-gutter:stable }
 .photo-view {
   position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
   margin:0; border:0; padding:0; overflow:clip; background:transparent;

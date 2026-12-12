@@ -264,6 +264,25 @@ async function review(label, viewport) {
     result.checks.push("Typst tables, wide diagrams, side and mobile notes")
     // Comparison only in the remote screenshot fixture. No variant code in the site.
     if(label==="mobile") {
+      await page.locator("#fnref-2").click()
+      await page.locator(".note-sheet[open]").waitFor()
+      await page.evaluate(() => {
+        const note=document.querySelector("#fn-2")
+        const links=[...note.querySelectorAll('a[href^="http"]')]
+        note.replaceChildren(note.querySelector(".footnote-back"))
+        for(const link of links) {
+          link.style.cssText="display:block; line-height:1.45; text-decoration:none; padding-bottom:7px"
+          link.textContent=link.hostname.replace(/^www[.]/,"")+" ↗"
+          const path=document.createElement("small")
+          path.style.cssText="display:block; color:var(--muted); font: .8rem/1.5 var(--mono)"
+          path.textContent=link.pathname+link.search+link.hash
+          link.append(path)
+          note.append(link)
+        }
+      })
+      await screenshot(page,"blog-footnote-compact-mobile")
+      await page.keyboard.press("Escape")
+      await page.locator(".note-sheet").waitFor({state:"detached"})
       await page.evaluate(() => {
         const ref=document.querySelector("#fnref-2")
         ref.setAttribute("aria-expanded","true")

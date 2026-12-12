@@ -80,7 +80,7 @@
       // A repeated note should return to the reference the reader actually used.
       if (link.matches(".footnote-ref-link")) {
         const back = target.querySelector(".footnote-back");
-        if (back) back.hash = link.id;
+        if (back) back.setAttribute("href", "#" + link.id);
         if (!wide.matches) return showMobileNote(link, target);
       }
       if (location.hash !== link.hash) history.pushState(null, "", link.hash);
