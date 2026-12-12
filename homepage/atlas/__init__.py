@@ -143,7 +143,7 @@ def render_atlas(site, catalog):
     markup += '<script id="library" type="application/json">' + data + '</script>'
     meta = (
             '<link rel="stylesheet" href="atlas.css"><script defer src="atlas-map.js"></script><script defer src="atlas.js"></script>')
-    html = page("文章坐标 · 新子文鉴", "/Topics/Atlas/", "", markup, meta=meta, kind="atlas")
+    html = page("文章坐标", "/Topics/Atlas/", "", markup, meta=meta, kind="atlas")
     style = '<link rel="stylesheet" href="atlas.css">'
     html = html.replace(style, "").replace("</head>", style + "</head>")
     (dest / "index.html").write_text(html, encoding="utf8")

@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from site_settings import ORIGIN
-from homepage import archives
+from homepage import archives, share
+from homepage.metadata import modified
 from homepage import render_indexes, render_reader, render_legacy
 from authoring import cover_path, metadata, sources, stamp, validate
 from bs4 import BeautifulSoup
@@ -135,6 +136,11 @@ def finalize(site):
                     pinned=bool(data.get("pinned", False)), draft=bool(data.get("draft", False)))
         post["place"] = str(data.get("place") or "")
         post["timezone"] = str(data.get("timezone") or "Asia/Shanghai")
+        if data.get("seo_description"):
+            post["seoDescription"] = data["seo_description"].strip()
+        changed = modified(source)
+        if changed and stamp(changed) >= moment:
+            post["modified"] = changed
         add_cover(post, source, data)
         archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
         raw = target.read_text(encoding="utf-8")
@@ -155,6 +161,7 @@ def finalize(site):
     render_indexes(site, posts, archive, manifest)
     from homepage.atlas import render_atlas
     render_atlas(site, catalog)
+    share.generate(site, catalog)
 
 
 def post_list(posts):

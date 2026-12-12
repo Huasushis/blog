@@ -5,7 +5,8 @@ from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
-from site_settings import HOST, ORIGIN
+from site_settings import HOST, SITE_NAME
+from .metadata import head, listed
 from .reader import normalize_notes, normalize_links, description as first_paragraph
 
 SECTIONS = {
@@ -45,12 +46,12 @@ def navigation(section):
 </div></header>"""
 
 
-def page(title, path, mast, body, *, meta="", kind=""):
+def page(title, path, mast, body, *, meta="", kind="", record=None, description="", marker=""):
     section = path.strip("/").split("/")[0]
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)}</title><link rel="canonical" href="{ORIGIN}{e(path)}">
+{marker}{head(title, path, record, description)}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <link rel="icon" href="/assets/favicon.ico">{meta}
 <script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
@@ -174,13 +175,14 @@ def render_indexes(site, posts, archive, manifest):
                     if '<meta name="generated-index"' in handle.read(800):
                         previous.unlink()
 
-    def save(key, title, mast, body, kind="", meta=""):
+    def save(key, title, mast, body, kind="", description=""):
+        marker = ""
         if key.startswith(("Page/", "Archive/")):
-            meta = '<meta name="generated-index" content="catalog">' + meta
+            marker = '<meta name="generated-index" content="catalog">'
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(page(title, f"/{key}/" if key else "/", mast, body,
-                               meta=meta, kind=kind), encoding="utf-8")
+                               description=description, marker=marker, kind=kind), encoding="utf-8")
 
     entries = [p for p in posts + archive if p.get("pack") and not p.get("packAbout")]
     entries.sort(key=lambda p: datetime.fromisoformat(p["date"].replace("Z", "+00:00")), reverse=True)
@@ -188,9 +190,7 @@ def render_indexes(site, posts, archive, manifest):
     for item in entries:
         groups.setdefault(item["pack"], []).append(item)
     posts = [p for p in posts if not p.get("pack")]
-    original = BeautifulSoup((site/"index.html").read_text(encoding="utf-8"), "html.parser")
-    info = ''.join(map(str,original.select('head meta[name="description"], head meta[property], head meta[name^="twitter"]')))
-    intro = """<div><h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>
+    intro = f"""<div><h1>{e(SITE_NAME)}</h1><p>秋荷一滴露，清夜坠玄天。</p>
 <div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
 <figure class="mast-art"><img class="seal" src="/assets/home-mark.png" width="140" height="140" alt=""></figure>"""
     from .selection import weekly
@@ -200,8 +200,10 @@ def render_indexes(site, posts, archive, manifest):
     pages = max(1, (len(ordered) + size - 1) // size)
     for number in range(1, pages + 1):
         key = "" if number == 1 else f"Page/{number}"
-        title = "新子文鉴" if number == 1 else f"第 {number} 页 · 新子文鉴"
-        save(key, title, intro, feed(ordered, number, size, picks), "home", info)
+        title = SITE_NAME if number == 1 else f"第 {number} 页"
+        current = ordered[(number - 1) * size:number * size]
+        summary = "" if number == 1 else f"{SITE_NAME}往期文章第 {number} 页。{listed(current)}。"
+        save(key, title, intro, feed(ordered, number, size, picks), "home", summary)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
         save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))
@@ -226,7 +228,8 @@ def render_indexes(site, posts, archive, manifest):
 {about}<a class="action" href="/Search/?scope=pack-{slug}">{icon('magnifying-glass')}搜本组</a></div>"""
         grid = ''.join(archive_card(p, i < 3) for i,p in enumerate(entries))
         mast = f'<h1>{e(title)}</h1><p>{years(entries)}　·　{len(entries)} 篇</p>'
-        save(f"Archive/{slug}", title + " · 归档", mast, toolbar+f'<div class="grid">{grid}</div>')
+        save(f"Archive/{slug}", title + " · 归档", mast, toolbar+f'<div class="grid">{grid}</div>',
+             description=f"{title}归档，{years(entries)} 年，共 {len(entries)} 篇。{listed(entries)}。")
     options = ''.join(f'<option value="{k}">{SECTIONS[k][0]}</option>' for k in ["Blog","Muse","Archive"])
     options += ''.join(f'<option value="pack-{slug}">↳ {e(manifest[slug]["title"])}</option>' for slug in groups)
     save("Search", "搜索", "<h1>搜索</h1>", f"""<div class="search surface"><div class="field">
@@ -255,16 +258,13 @@ def render_reader(source, path, record=None):
         for tag in area.select(".created-date-wrapper,.draft-banner,img[data-cover]"):
             tag.decompose()
         title = area.select_one("h1,h2")
-        display_title = title.get_text(strip=True) if title and not soup.select_one(".paper") else soup.title.get_text(strip=True)
+        display_title = title.get_text(strip=True) if title and not soup.select_one(".paper") else (soup.select_one(".mast h1") or soup.title).get_text(strip=True)
         if title and not soup.select_one(".paper") and (not record or title.get_text(strip=True) == record["title"]):
             title.decompose()
         content = area.decode_contents()
     if record is not None and not record.get("description") and not record.get("packAbout"):
         record["description"] = first_paragraph(area)
-    if record and record.get("description") and not archived:
-        for tag in soup.select('head meta[name="description"], head meta[property="og:description"], head meta[name="twitter:description"]'):
-            tag["content"] = record["description"]
-    meta = ''.join(map(str,soup.select('head meta[name="description"], head meta[property], head meta[name^="twitter"], script[src*="/mathjax/"]')))
+    meta = ''.join(map(str, soup.select('head script[src*="/mathjax/"]')))
     meta += '<script defer src="/assets/reading.js"></script>'
     mast = ""
     if record:
@@ -272,7 +272,6 @@ def render_reader(source, path, record=None):
         stamp = record["date"]
         location = e(record.get("place", ""))
         category = e(record["category"])
-        meta += f'<meta name="date" content="{e(stamp)}">'
         clock = f'<time datetime="{e(stamp)}">{stamp[:10]}</time>'
         if not archived:
             zone = e(record["timezone"])
@@ -295,7 +294,7 @@ def render_reader(source, path, record=None):
     if not archived and 'marginnote' in content:
         meta += '<noscript><style>.paper article .marginnote[id]{display:block;position:static;width:auto;margin-top:1em}</style></noscript>'
     notes = ' has-sidenotes' if 'marginnote' in content else ''
-    return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader")
+    return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader",record=record)
 
 
 def render_legacy(site, archive, aliases):

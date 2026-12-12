@@ -15,6 +15,23 @@
 
 修改 CSS 不需要改模板语法。旧 Typst 的 `config.typ` 控制中间模板，最终导航在 `homepage/__init__.py`。`.build-cache/typst` 存编译缓存，`_site/` 存公开产物。两者都不用提交。换字体、升级包或怀疑缓存时用 `uv run build.py build -f`。不要把含草稿的预览目录直接发到正式站。
 
+## 搜索与分享预览
+
+[页面元信息](../homepage/metadata.py)从 `config.typ` 读取 `website-title`、`author`、`description` 和 `website-url`。每个值单独一行，使用双引号。正式网址也用于预览构建中的 canonical、Open Graph 和结构化数据。它们不会指向临时的 Pages 域名。
+
+- 普通文章和旧站快照都从最终记录生成标题、摘要和 `BlogPosting`。首页使用 `WebSite`，关于页使用 `ProfilePage`。文章可选 `seo_description`，站内列表继续使用 `description` 或摘录。
+- `article:published_time` 来自文章的首次发布日期。正文入口文件的最后一次 Git 提交给出修改时间。快照不沿用迁移时间。无可靠时间的页面不写 `lastmod`。站点地图按 canonical 去重，忽略搜索页和草稿，分页保留独立地址。
+- [分享图生成器](../homepage/share/)按原图内容复用相同图片。有头图时给原图居中取景，正文不变。无头图时用 `observatory.png` 和 [Typst 模板](../homepage/share/card.typ)排版，标题作为纯文本传入。极长标题只在图片里截短，页面中保留全名。方图和 4∶3 只保留插画。换插画时要同时核对构图、取景中心和 `ART_DESC`。
+- `_site/share-images/` 属于构建输出。换头图或模板会改变文件名。正式重建清理不再使用的图，包括先前草稿独占的图片。旧链接在平台的缓存可能需要时间才刷新。Cloudflare Access 保护的预览页面可能只向外部抓取器返回登录页，可在 Actions 的 `site` 产物里确认生成的 HTML 和图片。
+
+| 页面声明 | 本站提供的 JPEG |
+| --- | --- |
+| [Open Graph](https://ogp.me/) | 首选 1200 × 630，另列 800 × 800 作为备选，带尺寸与替代文字 |
+| `twitter:card` 的大图 | 1200 × 600 |
+| [文章结构化数据](https://developers.google.com/search/docs/appearance/structured-data/article?hl=zh-cn) | 1200 × 675、960 × 720、800 × 800 |
+
+平台自行决定是否采用和怎样裁切。以上尺寸是本站的输出约定。构建在 CI 安装 Noto CJK，uv 按脚本声明安装 Pillow。验证时用 `uv run scripts/check_metadata.py` 检查实际 HTML、图像尺寸、JSON-LD、站点地图与草稿排除。
+
 ## 归档、搜索和文章坐标
 
 `scripts/import_archive.py` 是高中旧站的一次性导入器，保留当年的渲染结果和图片。普通阶段归档只要按[写作手册](../PUBLISHING.md#按阶段归档)维护清单，保留原路径，不必重跑导入。另一个静态 HTML 快照可以在清单里指定 `snapshot`，其值是相对 `homepage/` 的文章 JSON 路径。快照的正文放在 `content/Archive/阶段名/`，元数据格式见 `archived-posts.json`。可选的 `taxonomy` 以包内相对网址为键，值为分类和标签列表。`thumbnails` 指向 `homepage/atlas/` 下的缩略图文件夹，`aliases` 将旧版短网址映射到包内相对路径。修改文章标题不会影响这些别名。搜索、选读和 Atlas 共用这份文章记录。改栏目时核对首页、分区页、搜索、读者页、坐标和订阅。RSS 目前只订阅 Blog。
@@ -42,6 +59,7 @@
 ```sh
 uv run build.py check
 uv run build.py build -f
+uv run scripts/check_metadata.py
 uv run scripts/check_markdown.py
 uv run scripts/check_markdown.py --packages
 python scripts/test_preview_links.py

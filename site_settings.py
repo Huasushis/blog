@@ -15,5 +15,19 @@ def site_origin(config):
     return "https://" + url.hostname
 
 
-ORIGIN = site_origin(Path(__file__).with_name("config.typ").read_text(encoding="utf8"))
+_config = Path(__file__).with_name("config.typ").read_text(encoding="utf8")
+
+
+def _setting(name):
+    import json
+    field = re.search(r'^\s*' + re.escape(name) + r':\s*("(?:\\.|[^"\\])*")', _config, re.M)
+    if not field:
+        raise ValueError(f"config.typ 缺少 {name} 字符串")
+    return json.loads(field[1]).strip()
+
+
+SITE_NAME = _setting("website-title")
+AUTHOR = _setting("author").lstrip("@")
+DESCRIPTION = _setting("description")
+ORIGIN = site_origin(_config)
 HOST = urlsplit(ORIGIN).hostname

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3"]
+# dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3", "Pillow==12.1.1"]
 # ///
 import json
 import os
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="blog-check-") as folder:
     shutil.copy2(original/"assets/hs-avatar.jpg",post/"assets/头 图.jpg")
     typ = root/"content/Muse/test-typst"
     (typ/"assets").mkdir(parents=True)
-    shutil.copy2(original/"assets/hs-avatar.jpg",typ/"assets/cover.jpg")
+    shutil.copy2(original/"content/imgs/author-avatar.jpg",typ/"assets/cover.jpg")
     (typ/"index.typ").write_text("""#import "../index.typ": template
 #show: template.with(title: "Test", date: "2026-01-01T00:00:00+08:00")
 = Test
@@ -63,6 +63,7 @@ second:
     (post/"index.md").write_text(r"""---
 title: Markdown verification fixture
 description: Build verification
+seo_description: 'Notes on <reading> & "quotes" </script>.'
 date: 2026-12-10T20:00:00+08:00
 draft: true
 category: 数学
@@ -97,6 +98,15 @@ $$
     output=root/"_site/Blog/markdown-check/index.html"
     soup=BeautifulSoup(output.read_text(encoding="utf-8"),"html.parser")
     assert soup.select_one("table")
+    extra = 'Notes on <reading> & "quotes" </script>.'
+    assert soup.select_one('meta[name="description"]')["content"] == extra
+    assert json.loads(soup.select_one('script[type="application/ld+json"]').string)["description"] == extra
+    assert "noindex" in soup.select_one('meta[name="robots"]')["content"]
+    draft_card = soup.select_one('meta[property="og:image"]')["content"]
+    from urllib.parse import urlsplit
+    draft_path = root / "_site" / urlsplit(draft_card).path.lstrip("/")
+    assert draft_path.is_file()
+    assert "markdown-check" not in (root/"_site/sitemap.xml").read_text(encoding="utf8")
     assert soup.select_one(".marginnote p").get_text().strip()=="Footnote text."
     assert len(soup.select(".footnote-ref-link")) == 2
     assert len(soup.select(".marginnote")) == 1
@@ -131,6 +141,7 @@ $$
     env["SITE_PREVIEW"]="false"
     build()
     assert not output.exists()
+    assert not draft_path.exists(), "Discard orphaned preview cards"
     assert not (root/"_site/Blog/markdown-check/assets/test.txt").exists()
     assert not (root/"_site/Blog/markdown-check/assets/deep/nested/test.txt").exists()
     assert "Markdown verification fixture" not in (root/"_site/search.json").read_text(encoding="utf-8")
@@ -217,6 +228,11 @@ early:
     record = site/"Archive/early/2019/Study/index.html"
     assert record.read_bytes() == (site/"Archive/original/index.html").read_bytes()
     item = next(p for p in json.loads((site/"search.json").read_text(encoding="utf-8")) if p["section"]=="Archive")
+    page = BeautifulSoup(record.read_text(encoding="utf-8"), "html.parser")
+    assert page.select_one('meta[property="og:description"]')["content"] == "Original text."
+    assert page.select_one('meta[property="og:url"]')["content"] == "https://example.org/Archive/early/2019/Study/"
+    assert page.select_one('meta[property="og:image"]')["content"].startswith("https://example.org/share-images/")
+    assert "/Archive/original/" not in (site / "sitemap.xml").read_text(encoding="utf8")
     assert item["tags"] == ["Geometry"] and item["category"] == "Math"
     assert item["description"] == "Original text." and item["pack"] == "early"
     assert not (site/"Topics/Atlas/thumbs").exists()
