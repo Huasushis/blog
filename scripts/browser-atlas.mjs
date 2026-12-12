@@ -241,7 +241,50 @@ export async function atlasReview(instance, label, visit, result) {
     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false})
     await reset()
   }
+  // At the old scale clamp the October simulation on a phone was still
+  // above the clip, even after dragging the vertical ruler to its limit.
+  await tap("#spread");await wait()
+  const root=await center("#origin")
+  const checkFrame=async(id)=>{
+    const r=await $('.plate[data-id="'+id+'"]:not(.departing)').boundingBox({timeout:2200})
+    assert(r&&r.x>=root.x+(mobile?14:21)&&r.y>=root.y+23&&
+      r.x+r.width<=box.x+box.width&&r.y+r.height<=box.y+box.height,
+      "spread clipped "+JSON.stringify({id,r,root,box}))
+    return r
+  }
+  const panStart=await axisPoint("kind",84,20)
+  const panEnd={x:panStart.x,y:box.y+box.height-35}
+  if(mobile){
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5})
+    for(let n=0;n<2;n++){
+      await touch("touchStart",[panStart]);await touch("touchMove",[panEnd]);await touch("touchEnd")
+    }
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false})
+  }else await drag(panStart,panEnd)
+  await shot("spread-top")
+  const edgeTitle=mobile?"2023年10月9日模拟赛":"2023年12月29日总结"
+  const edgeId=await $("#library").evaluate((el,title)=>JSON.parse(el.textContent).findIndex(r=>r.title===title),edgeTitle)
+  const frame=await checkFrame(edgeId)
+  result.spreadTop={title:edgeTitle,clearance:Math.round(frame.y-root.y-23)}
+  await verifyDirections()
+  await reset()
   await tap("#spread");await shot("spread")
+  const clipped=await stage.evaluate(el=>{
+    const s=el.getBoundingClientRect(),edge=s.y+parseFloat(el.style.getPropertyValue("--cut-y"))
+    for(const p of el.querySelectorAll(".plate:not(.departing)")){
+      const b=p.getBoundingClientRect()
+      if(b.top>=edge||b.bottom<=edge+19)continue
+      const y=(b.bottom+edge+10)/2
+      for(const f of [.5,.3,.72]){
+        const x=b.left+b.width*f
+        if(p.contains(document.elementFromPoint(x,y)))return {x,y,id:p.dataset.id}
+      }
+    }
+  })
+  assert(clipped,"missing the partly visible test frame")
+  await page.mouse.click(clipped.x,clipped.y);await wait()
+  await checkFrame(clipped.id)
+  await reset();await tap("#spread");await wait()
   await verifyDirections()
   assert.equal(await $(".plate.piled").count(),0)
   const pair=await page.evaluate(()=>{
@@ -305,6 +348,6 @@ export async function atlasReview(instance, label, visit, result) {
   const after=await sample(instance,"after",true)
   const rest=await idle(instance,2600)
   result.atlas={mem,after,rest}
-  result.checks.push("manual stacking and peeling, three-axis projection and continuous snap, connected flat map and interruptible walk, toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
+  result.checks.push("spread pan to a fully readable top frame, reveal clipped frame on tap, manual stacking and peeling, three-axis projection and continuous snap, connected flat map and interruptible walk, toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
   if(mobile)result.checks.push("two-pointer touchscreen pinch, touch axis drag")
 }

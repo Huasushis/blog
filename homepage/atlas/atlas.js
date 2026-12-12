@@ -84,6 +84,9 @@ function projected(a,u){return {x:a.x+a.dx*u,y:a.y+a.dy*u}}
 function along(a,p){return (p.x-a.x)*a.dx+(p.y-a.y)*a.dy}
 function normal(a,p){return -(p.x-a.x)*a.dy+(p.y-a.y)*a.dx}
 function bound(k,d) {
+  // In spread mode a photo can be many rows outside its ruler values.
+  // Its limit is computed after placement, including manual offsets.
+  if(spread)return
   const f=fields[k],u=unit(k,d)
   f.start=clamp(f.start,bounds[k][0]-range(d)*.9/u,bounds[k][1]-range(d)*.13/u)
 }
@@ -208,12 +211,39 @@ for(let radius=1;radius<=12;radius++){
 spiral.sort((a,b)=>a.x*a.x+a.y*a.y*1.04-b.x*b.x-b.y*b.y*1.04)
 function setSpread(on){
   spread=on
+  if(!on)for(const d of dirs)bound(current(d),d)
   clearBrush()
   $("spread").setAttribute("aria-pressed",on)
   $("spread").title=on?"回到按坐标合摞":"沿坐标散开 · 拖到一起可以叠放"
   request()
 }
 $("spread").onclick=()=>setSpread(!spread)
+// Leave enough room to read the caption, including tilt, stack edges
+// and the edge navigation targets. A single partially visible photo uses
+// the same rule to move just inside the window when selected.
+function looseShift(cards){
+  const x0=O.x+(mobile?14:21),y0=O.y+23
+  const {w,h}=cards[0]
+  function offset(group,key,size,start,end){
+    let first=Infinity,last=-Infinity
+    for(const card of group){
+      first=Math.min(first,card[key])
+      last=Math.max(last,card[key])
+    }
+    const inset=Math.min(size/2+44,(end-start)/2)
+    // On a long run, stop with the last frame near its own edge, so
+    // overscrolling cannot leave a single photo stranded across a blank page.
+    const stop=Math.min(end-start-inset,inset+(last-first)*.35)
+    return clamp(0,start+stop-last,end-stop-first)
+  }
+  const x=offset(cards,"tx",w,x0,W)
+  // A distant column can extend much higher or lower than the one being
+  // read. Stop at the outer prints in this window, not at an empty corner.
+  const column=cards.filter(c=>c.tx+x>=x0+w/2 && c.tx+x<=W-w/2)
+  const visible=column.length?column:cards.filter(c=>c.tx+x>x0-w/2 && c.tx+x<W+w/2)
+  const y=offset(visible.length?visible:cards,"ty",h,y0,H)
+  return {x,y}
+}
 function loosePlan(terms,base){
   const w=base*(level==="print"?(mobile ? .77:.74):1)
   const rim=clamp(w*.024,2,8),font=clamp(w*.073,12,19)
@@ -254,7 +284,21 @@ function loosePlan(terms,base){
     card.selected=card.r.id===chosen
     for(const r of items.slice(1))slots.delete(r.id)
   }
-  for(const card of slots.values()){
+  if(!slots.size)return visible
+  const placed=[...slots.values()]
+  const shift=looseShift(placed)
+  if(Math.abs(shift.x)>.001 || Math.abs(shift.y)>.001){
+    // Translate the rulers and photos together. Use the actual displacement
+    // because the inverse projection is damped near parallel axes.
+    const anchor=placed[0].r,before=project(terms,anchor)
+    moveBasis(shift.x,shift.y)
+    const after=project(terms,anchor)
+    for(const card of placed){
+      card.tx+=after.x-before.x
+      card.ty+=after.y-before.y
+    }
+  }
+  for(const card of placed){
     if(card.tx+w/2<=O.x+(mobile?14:21)||card.tx-w/2>=W||card.ty+h/2<=O.y+23||card.ty-h/2>=H)beyond.push(card)
     else visible.push(card)
   }
@@ -389,19 +433,17 @@ function center(r){
     fields[k].float=null
     fields[k].start=r.v[k]-range(d)*.56/unit(k,d)
   }
+  if(spread){
+    const c=planAround(r)
+    if(c)moveBasis((O.x+(mobile?14:21)+W)*.5-c.tx,(O.y+23+H)*.5-c.ty)
+  }
 }
 function select(r,reveal=false){
   if(!r)return
   chosen=lastViewed=r.id
   if(reveal){
     if(flat)focusMap(r.id)
-    else {
-      center(r)
-      if(spread){
-        const c=planAround(r)
-        if(c)moveBasis((O.x+W)*.5-c.tx,(O.y+H)*.5-c.ty)
-      }
-    }
+    else center(r)
   }
   preview();request()
 }
@@ -412,7 +454,14 @@ function deselect(){
 }
 function toggle(r){
   if(chosen===r.id)deselect()
-  else select(r)
+  else {
+    const card=nodes.get(r.id)
+    if(spread&&!flat&&card){
+      const {x,y}=looseShift([card])
+      if(x||y)moveBasis(x,y)
+    }
+    select(r)
+  }
 }
 function step(n){
   const list=rowsInView
@@ -1052,7 +1101,7 @@ function display(){
   stage.dataset.zoom=zoom.toFixed(3)
   $("zoom").textContent=Math.round(zoom*100)+"%"
   axes={x:axis("x"),y:axis("y")}
-  drawAxes();updatePhotos()
+  updatePhotos();drawAxes()
 }
 function invalidate(){
   if(!raf)raf=requestAnimationFrame(tick)
