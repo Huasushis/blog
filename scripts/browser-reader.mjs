@@ -72,7 +72,7 @@ export async function reviewPhoto({page, cdp}, source, label, name) {
   assert(Math.abs((await page.evaluate(()=>scrollY))-start)<3, "Restore reading position")
 }
 
-export async function reviewNote(page, ref, label, shot) {
+export async function reviewNote(page, ref, label, {shot, scroll} = {}) {
   const hash=await ref.getAttribute("href"), origin=await ref.getAttribute("id")
   const target=page.locator(hash)
   await ref.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest"}))
@@ -103,8 +103,13 @@ export async function reviewNote(page, ref, label, shot) {
     assert(Math.abs(rect.y+rect.height-page.viewportSize().height)<1 && rect.x===0)
     assert(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
     if(shot) await screenshot(page,"blog-footnote-mobile")
-    if(shot) await sheet.locator("button").click()
-    else await page.keyboard.press("Escape")
+    if (shot) await sheet.locator("button").click()
+    else if (scroll) {
+      await sheet.evaluate(el => { el.scrollTop = el.scrollHeight })
+      assert(await sheet.evaluate(el => el.scrollTop + el.clientHeight >= el.scrollHeight - 1))
+      assert((await sheet.locator("button").boundingBox()).y >= rect.y - 1)
+      await page.mouse.click(20, rect.y - 30)
+    } else await page.keyboard.press("Escape")
     await page.locator(".note-sheet").waitFor({state:"detached"})
     assert(await ref.evaluate(el=>el===document.activeElement))
     assert.equal(await target.isVisible(),false)

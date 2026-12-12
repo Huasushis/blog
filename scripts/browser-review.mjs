@@ -260,39 +260,9 @@ async function review(label, viewport) {
       await screenshot(page, "blog-sidenotes-desktop")
     } else assert.equal(await notes.first().isVisible(), false)
     await reviewPhoto(instance,page.locator('article img[src^="data:image/svg"]').first(),label,"blog-diagram")
-    await reviewNote(page,page.locator("#fnref-2"),label,true)
+    await reviewNote(page,page.locator("#fnref-2"),label,{shot:true})
+    await reviewNote(page,page.locator(".footnote-ref-link").first(),label,{scroll:true})
     result.checks.push("Typst tables, wide diagrams, side and mobile notes")
-    // Comparison only in the remote screenshot fixture. No variant code in the site.
-    if(label==="mobile") {
-      await page.locator("#fnref-2").click()
-      await page.locator(".note-sheet[open]").waitFor()
-      await page.evaluate(() => {
-        const note=document.querySelector("#fn-2")
-        const links=[...note.querySelectorAll('a[href^="http"]')]
-        note.replaceChildren(note.querySelector(".footnote-back"))
-        for(const link of links) {
-          link.style.cssText="display:block; line-height:1.45; text-decoration:none; padding-bottom:7px"
-          link.textContent=link.hostname.replace(/^www[.]/,"")+" ↗"
-          const path=document.createElement("small")
-          path.style.cssText="display:block; color:var(--muted); font: .8rem/1.5 var(--mono)"
-          path.textContent=link.pathname+link.search+link.hash
-          link.append(path)
-          note.append(link)
-        }
-      })
-      await screenshot(page,"blog-footnote-compact-mobile")
-      await page.keyboard.press("Escape")
-      await page.locator(".note-sheet").waitFor({state:"detached"})
-      await page.evaluate(() => {
-        const ref=document.querySelector("#fnref-2")
-        ref.setAttribute("aria-expanded","true")
-        const note=document.querySelector("#fn-2")
-        note.style.cssText="display:block; border-left:2px solid var(--accent); padding:0 12px; font-size:.92rem; margin:10px 0 20px"
-        ref.closest("p").after(note)
-        ref.scrollIntoView({block:"center"})
-      })
-      await screenshot(page,"blog-footnote-inline-mobile")
-    }
     await visit("/BrowserCheck/")
     assert.equal(await page.locator(".marginnote").count(), 2)
     assert.notEqual(await page.locator("tbody tr").first().evaluate((row) => getComputedStyle(row).fontWeight), "600")
