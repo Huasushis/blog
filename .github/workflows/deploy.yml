@@ -35,6 +35,8 @@ jobs:
         env:
           SITE_PREVIEW: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
         run: uv run build.py build -f
+      - name: Check metadata, share assets and sitemap
+        run: uv run scripts/check_metadata.py
       - name: Verify Markdown and draft isolation
         run: |
           uv run scripts/check_markdown.py

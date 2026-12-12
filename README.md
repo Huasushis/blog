@@ -49,6 +49,7 @@ uv run build.py preview Muse/music
 | 按人生阶段收录旧文章 | [归档清单](homepage/archives.yaml)和[操作说明](PUBLISHING.md) |
 | 改字段校验、新建命令或编译缓存 | [authoring.py](authoring.py)、[typst_backend.py](typst_backend.py) |
 | 改 Markdown 解析、索引和站点页面 | [publishing.py](publishing.py)、[homepage](homepage/)、[样式](assets/site.css) |
+| 改分享卡片、搜索摘要或站点地图 | [图片比例与规则](docs/maintaining.md#搜索与分享预览)、[模板](homepage/share/card.typ)、[字段](docs/formats.md#共用字段) |
 | 了解文章坐标、首页排序和发布流程 | [维护文档](docs/maintaining.md) |
 | 接入自己的域名、复现测试 | [部署与验收](docs/maintaining.md)、[工作流](.github/workflows/) |
 
