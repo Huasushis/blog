@@ -8,6 +8,8 @@
 
 主站 GitHub 仓库目前公开，草稿分支里的原文和附件也可见。Cloudflare Access 只保护网页预览。涉及隐私的稿件请用 Meta 的受保护文章流程。
 
+[语法与包示例](docs/formats.md)包括两种脚注、数学、表格、头图与 Typst 外部包。摘要优先使用 `description`，省略时从正文提取一段可独立阅读的原文。纯图或纯公式文章请手填。搜索正文时会显示命中位置附近的原文。
+
 ## Markdown
 
 新文章放在 `content/Blog/文章名/index.md`。Muse 使用 `content/Muse/文章名/index.md`。图片放在文章自己的 `assets/` 目录。
@@ -32,7 +34,7 @@ pinned: false
 
 ## Typst
 
-继续使用 `index.typ` 和现有模板。在同一文件夹的 `post.yaml` 写分类、标签、地点、时区、草稿和置顶状态。标题、摘要、首次发布日期仍可来自 `template.with(...)`。
+新稿复制 [examples/typst](examples/typst/) 两个文件。标题、摘要、日期及其他元数据写在 `post.yaml`，`index.typ` 只写模板入口与正文。旧稿的 `template.with(...)` 可以保留，改用新入口时把元数据一起移到 YAML，避免维护两份。
 
 ## 可选头图
 
@@ -59,7 +61,7 @@ university:
 
 这段示例没有启用。每个包用独立的英文短名，目录地址为 `/Archive/短名/`。已有的高中快照另带可选的 `about` 链接。每篇只进一个包，原文件和永久链接留在原处。移出清单即可回到原分区。空包不出现在目录。年份、篇数、示例图片、搜索范围和归档顺序从实际可见文章生成。
 
-首页先排当前文章，置顶优先，同组按首次发表时间倒序。其后接所有已归档文章，按首次发表时间倒序。每页 8 篇，归档里的 About 不计入。电脑第一页保留首篇和置顶文在左侧，右栏从同页其余已发布的有图文章中依次展示最多两篇。第 2 页起是统一列表。手机按原序往下读，同页连续三篇及以上有图时放大头图。归档文章不再占用 Blog、Muse 和当前主题的列表位置，仍可从归档、搜索和原链接访问。
+首页先排当前文章，置顶优先，同组按首次发表时间倒序。其后接所有已归档文章，按首次发表时间倒序。每页 8 篇，归档里的 About 不计入。电脑第一页的选读从全部合格文章中选取，首篇和当前置顶文留在左栏。手机按时间线往下读。详见[选读规则](docs/maintaining.md#每周选读)。
 
 ## AI 工作约定
 
@@ -68,6 +70,9 @@ AI 在 `draft/文章名` 分支提交正文和图片，管理 Pull Request 并�
 ## 本地预览
 
 ```sh
-uv run build.py build
-uv run build.py preview
+uv run build.py new Blog/linear-map --title "线性映射" --format md
+uv run build.py check
+uv run build.py preview Blog/linear-map
 ```
+
+已有文章跳过第一条。Typst 使用 `--format typ`。服务运行时可在另一个终端用 `uv run build.py build --drafts` 更新文件，刷新单篇链接。正式输出用 `uv run build.py build -f`。

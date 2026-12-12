@@ -12,6 +12,17 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 original=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(original / "homepage"))
+from reader import description
+
+for html, expected in [
+    ("<p>Full line<br/><mjx-container>x</mjx-container></p>", "Full line"),
+    ("<p>When <math>x</math> then …</p>", ""),
+    ("<ul><li><code>fork()</code></li><li>Check overflow</li></ul>", "Check overflow"),
+    ("<p><code>cat</code> example</p><p>Use the first intact paragraph.</p>", "Use the first intact paragraph."),
+]:
+    assert description(BeautifulSoup(html, "html.parser")) == expected
+
 with tempfile.TemporaryDirectory(prefix="blog-check-") as folder:
     root=Path(folder)
     for name in ("build.py","publishing.py","authoring.py","typst_backend.py","config.typ"):

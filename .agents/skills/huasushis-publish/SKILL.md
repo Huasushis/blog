@@ -18,7 +18,7 @@ description: 为 Huasushis/blog 写稿、修改、预览或发布单篇 Markdown
 | 内容 | 有初稿就保留作者观点和语气；只有题目时，先形成稿件。缺少决定论点的事实或个人经历才问，不编造作者经历、实验数据或引文。 |
 | 目标站 | 本仓库即主站。正式数理、技术文章通常进入 Blog；Muse 保留。跨学科和个人爱好内容可以进入主站，不强制按平台分流。 |
 | 格式 | 修改时保留原格式。新稿默认 Markdown；作者指定 Typst 或已有 Typst 源稿时使用 Typst。 |
-| 标题、摘要 | 可以拟定并随预览交作者审阅，不必为每个字段单独提问。 |
+| 标题、摘要 | 标题可拟定供核对。保留作者摘要，未提供时默认留空并检查自动摘录。不要自行插入导语。 |
 | 分类、标签 | 先复用现有命名，按内容给出少量合适标签；不要自动创建一套新的分类体系。 |
 | 日期、时区 | 保留旧文首次发布日期；新稿在正式发布时使用实际发布日期，默认 Asia/Shanghai。日期有歧义或作者要求预约时才确认具体时刻和时区。 |
 | 地点 | 可选。只使用作者为这篇文章提供的地点；未提供就省略，不沿用其他文章的合肥，不读取设备位置。 |
@@ -31,8 +31,8 @@ description: 为 Huasushis/blog 写稿、修改、预览或发布单篇 Markdown
 ## 日常执行
 
 1. 确认仓库和实际远端分支，保护工作区已有改动。当前主站仓库公开，草稿分支和附件同样公开。Cloudflare Access 仅保护预览网页。遇到隐私内容先确认受众，不要先提交再问。使用 `draft/主题` 分支；修改既有草稿时继续原分支。
-2. Markdown 使用 `content/Blog/slug/index.md`，Typst 使用同目录 `index.typ` + `post.yaml`。Muse 同理。图片随文章放 `assets/`。新稿保持 `draft: true`；`publish: false` 连预览也不显示。
-3. 核对公式、表格、引用和相对图片路径。内容更新只运行与变更相关的构建检查，不反复跑无关测试。使用现有 workflow 自动构建；无法在本机运行时等远端检查。
+2. 新建用 `uv run build.py new Blog/slug --title "标题" --format md`，或 `--format typ`。只能用网页时复制 `examples/markdown` 或 `examples/typst` 对应文件。Markdown 使用 `content/Blog/slug/index.md`，Typst 使用同目录 `index.typ` + `post.yaml`。Muse 同理。图片随文章放 `assets/`。新稿保持 `draft: true`；`publish: false` 连预览也不显示。
+3. 先读 [语法对照](../../../docs/formats.md)。用 `uv run build.py check` 校验，`uv run build.py preview Blog/slug` 进入单篇。核对公式、表格、引用和相对图片路径。内容更新只运行与变更相关的构建检查，不反复跑无关测试。使用现有 workflow 自动构建；无法在本机运行时等远端检查。
 4. 从部署结果和 `scripts/preview_links.py` 的 Summary 获取当前文章的完整链接。优先用工作流给出的分支地址，修改同一稿件时保持分支和文章路径不变。只有单次部署地址时，告知作者该链接只对应这次稿件。若没有匹配项，检查源文件、发布标记和构建的 `_site/posts.json`，不要交付其他稿件。验证响应确实是文章，HTTP 200 也可能是 Access 登录页。
 5. 交付“文章链接 + 简短修改说明 + 确实需要决定的问题”。不要让作者找首页、workflow 或 PR。作者可继续在对话中要求修改，也可以索取 GitHub 在线编辑原文的直达链接。
 6. 作者明确说发布时，确认发布的是已审阅的这篇稿件，设 `draft: false`，合并内容变更，等待生产构建成功并验证正式文章。已有明确发布授权不重复询问；若后来加入未审阅的大段内容或改变受众，则先交回审阅。

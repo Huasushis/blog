@@ -46,15 +46,37 @@ def normalize_links(area):
         link["rel"] = "noopener noreferrer"
 
 def description(area, limit=84):
-    """Quote an intact paragraph up to the display limit. Do not generate prose."""
-    for p in area.find_all("p"):
-        if p.find_parent(["aside", "blockquote", "pre", "table", "figure", "nav"]):
+    """Quote an intact paragraph, or a complete line/list item in terse posts."""
+    exclude = ".marginnote, pre, script, style, .math, .katex, [role=math], .footnote-ref, mjx-container, math, svg"
+    fallback = ""
+    for node in area.find_all(["p", "li"]):
+        if node.find_parent(["aside", "blockquote", "pre", "table", "figure", "nav"]):
             continue
-        if p.find_parent(class_="marginnote") or p.select_one(
-                ".marginnote, pre, code, script, style, .math, .katex, [role=math], .footnote-ref, mjx-container"):
+        if node.find_parent(class_=["marginnote", "footnotes"]) or node.find(["ul", "ol"]):
             continue
-        line = " ".join(p.get_text().split())
+        if node.select_one(exclude):
+            # A later formula must not remove a whole preceding line. Never
+            # splice text from the two sides of an inline expression.
+            first = []
+            for child in node.children:
+                if getattr(child, "name", None) == "br":
+                    line = " ".join("".join(first).split())
+                    if len(line) >= 4 and not line.startswith(("http://", "https://", "$$")):
+                        fallback = fallback or line
+                if getattr(child, "name", None):
+                    break
+                first.append(str(child))
+            continue
+        line = " ".join(node.get_text().split())
         if len(line) < 4 or line.startswith(("http://", "https://", "$$")):
             continue
-        return line if len(line)<=limit else line[:limit].rstrip()+"…"
-    return ""
+        if node.find("code"):
+            if any(part.strip() for part in node.find_all(string=True) if not part.find_parent("code")):
+                fallback = fallback or line
+            continue
+        if node.name == "li":
+            fallback = fallback or line
+            continue
+        fallback = line
+        break
+    return fallback if len(fallback) <= limit else fallback[:limit].rstrip() + "…"

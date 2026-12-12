@@ -28,7 +28,10 @@ def read_history():
 
 
 def views():
-    token = os.environ.get("ANALYTICS_TOKEN") or os.environ["CLOUDFLARE_API_TOKEN"]
+    token = os.environ.get("ANALYTICS_TOKEN")
+    if not token:
+        print("No analytics token configured")
+        return {}
     today = datetime.now(timezone(timedelta(hours=8))).date()
     week = today - timedelta(days=today.weekday())
     params = dict(account=os.environ["CLOUDFLARE_ACCOUNT_ID"],
