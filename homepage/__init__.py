@@ -141,9 +141,14 @@ def render_reader(source, path, record=None):
         content = str(area)
     else:
         # Incremental builds may read a previously wrapped Typst output.
-        for tag in area.select(".article-date-wrapper,.draft-banner"):
+        for time in area.select("time.updated-date"):
+            time.attrs.pop("data-geo", None)
+            time["data-place"] = record["place"] if record else ""
+            time["data-timezone"] = record["timezone"] if record else "Asia/Shanghai"
+        for tag in area.select(".created-date-wrapper,.draft-banner"):
             tag.decompose()
         title = area.select_one("h1,h2")
+        display_title = title.get_text(strip=True) if title and not soup.select_one(".paper") else soup.title.get_text(strip=True)
         if title and not soup.select_one(".paper") and (not record or title.get_text(strip=True) == record["title"]):
             title.decompose()
         content = area.decode_contents()
@@ -155,11 +160,7 @@ def render_reader(source, path, record=None):
         stamp = record["date"]
         location = e(record.get("place", ""))
         category = e(record["category"])
-        if not archived:
-            meta += f'<meta name="date" content="{e(stamp)}">'
-            meta += '<script defer src="/assets/date-location.js"></script>'
-        else:
-            meta += f'<meta name="date" content="{e(stamp)}">'
+        meta += f'<meta name="date" content="{e(stamp)}">'
         clock = f'<time datetime="{e(stamp)}">{stamp[:10]}</time>'
         if not archived:
             zone = e(record["timezone"])
@@ -170,9 +171,11 @@ def render_reader(source, path, record=None):
         if record.get("cover"):
             content = f'<img class="original" src="{e(record["cover"])}" alt="{e(title)}原封面">' + content
     else:
-        title = "混氏新子 / Huasushis" if section == "About" else soup.title.get_text(strip=True)
+        title = display_title
         mast = f'<h1>{e(title)}</h1>'
-    notes = ' has-sidenotes' if 'footnote-ref-link' in content else ''
+    if not archived:
+        meta += '<script defer src="/assets/date-location.js"></script>'
+    notes = ' has-sidenotes' if 'marginnote' in content else ''
     return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader")
 
 

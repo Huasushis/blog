@@ -18,9 +18,13 @@
     toggle.setAttribute("aria-expanded", String(open));
     nameButton(toggle, open ? "关闭导航" : "打开导航", open ? "xmark" : "bars");
   }
-  toggle.addEventListener("click", () => showMenu(!menu.classList.contains("open")));
+  toggle.addEventListener("click", event => {
+    const open = !menu.classList.contains("open");
+    showMenu(open);
+    if (open && event.detail === 0) menu.querySelector("a").focus();
+  });
   document.addEventListener("click", e => {
-    if (menu.classList.contains("open") && !toggle.contains(e.target)) showMenu(false);
+    if (menu.classList.contains("open") && !e.composedPath().includes(toggle)) showMenu(false);
   });
   document.addEventListener("focusin", e => {
     if (menu.classList.contains("open") && !menu.contains(e.target) && !toggle.contains(e.target)) showMenu(false);

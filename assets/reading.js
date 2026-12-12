@@ -36,13 +36,22 @@
       dialog.showModal();
     });
   }
+  // Unnumbered Typst margin notes keep their inline position on small screens.
+  // Their preceding anchors retain the author’s placement in the desktop margin.
+  for (const note of article.querySelectorAll(".marginnote:not([id])")) {
+    const reference = document.createElement("span");
+    reference.className = "margin-anchor";
+    note.before(reference);
+    notes.push({ reference, note });
+  }
+  notes.sort((a,b) => a.reference.compareDocumentPosition(b.reference) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   function placeNotes() {
     if (!matchMedia("(min-width:1200px)").matches) return;
     let bottom = 0;
     const top = article.getBoundingClientRect().top;
     const positions = notes.map(({reference,note}) => [reference.getBoundingClientRect().top - top, note.offsetHeight]);
     for (const [i,{note}] of notes.entries()) {
-      const y = Math.max(positions[i][0], bottom + 12);
+      const y = Math.max(positions[i][0], i ? bottom + 12 : 0);
       note.style.setProperty("--note-top", y + "px");
       bottom = y + positions[i][1];
     }
@@ -87,9 +96,21 @@
   for (const image of article.querySelectorAll("img")) {
     image.addEventListener("load", placeNotes);
     if (image.closest("a")) continue;
+    image.tabIndex = 0;
+    image.setAttribute("role","button");
+    image.setAttribute("aria-label", image.alt || "放大图片");
+    image.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        image.click();
+      }
+    });
     image.addEventListener("click", () => {
       noteTitle.textContent = "图片";
       const full = image.cloneNode();
+      full.removeAttribute("id");
+      full.removeAttribute("role");
+      full.removeAttribute("tabindex");
       full.style.cssText="width:100%;height:auto";
       noteContent.replaceChildren(full);
       dialog.showModal();

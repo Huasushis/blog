@@ -50,7 +50,9 @@ async function review(label, viewport) {
     await screenshot(page, 'blog-night-' + label)
     await page.locator("#theme").click()
     if (label === "mobile") {
-      await page.locator("#menu-toggle").click()
+      await page.locator("#menu-toggle i").click()
+      await page.locator("#menu.open").waitFor()
+      await pause(260)
       await screenshot(page,"blog-menu-mobile")
     }
     await page.locator('#menu a[href="/Archive/"]').click()
@@ -107,6 +109,8 @@ async function review(label, viewport) {
     result.checks.push("both original archived PDF embeds retain valid local PDF attachments")
     await visit(article)
     await screenshot(page,"blog-article-"+label)
+    assert.equal(await page.locator("time.updated-date").getAttribute("data-place"), "合肥")
+    assert.equal(await page.locator("[data-geo]").count(),0)
     assert.equal(await page.locator("table").count(), await page.locator(".table-scroll table").count())
     assert(await page.locator(".table-scroll").count() > 0)
     await page.locator(".table-scroll").first().scrollIntoViewIfNeeded()

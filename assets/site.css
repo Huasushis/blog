@@ -132,6 +132,8 @@ article pre { padding:1em; border-radius:8px; tab-size:4 }
 .marginnote p { margin:.35em 0 }
 .footnote-ref-link { font-weight:650; padding:0 3px; background:var(--soft); border-radius:4px }
 .reading-tools { margin-bottom:15px }
+.updated-date-wrapper { border-top:1px solid var(--edge); margin-top:28px; padding-top:16px; font-size:.86rem; color:var(--muted) }
+[data-theme="dark"] .field select { background-image:none; appearance:auto; padding-right:4px }
 .reading-tools ol { max-height:50vh; overflow:auto }
 summary { display:inline-flex; gap:10px; list-style:none }
 summary::-webkit-details-marker { display:none }
@@ -145,7 +147,9 @@ dialog::backdrop { background:#13203388 }
 @media (min-width:1200px) {
   .has-sidenotes { max-width:none }
   .has-sidenotes article>section { width:calc(100% - 274px) }
-  .paper article>.marginnote[id] { display:block; position:absolute; top:var(--note-top,0); right:0; width:238px; padding:2px 0 2px 13px; border-left:2px solid var(--edge) }
+  .margin-anchor { display:inline-block; width:0; height:0 }
+  .paper article .marginnote:not([id]) { background:none; border-radius:0 }
+  .paper article>.marginnote[id],.paper article .marginnote:not([id]) { display:block; position:absolute; top:var(--note-top,0); right:0; width:238px; padding:2px 0 2px 13px; border-left:2px solid var(--edge) }
 }
 @media (max-width:1020px) {
   :root { --header:64px; --gap:16px }
