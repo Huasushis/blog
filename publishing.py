@@ -2,16 +2,14 @@
 
 import json
 import os
-import re
 import shutil
-from datetime import date, datetime, timezone
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
 from homepage import archives
 from homepage import render_indexes, render_reader, render_legacy
-import yaml
+from authoring import cover_path, metadata, sources, stamp, validate
 from bs4 import BeautifulSoup
 from markdown_it import MarkdownIt
 from mdit_py_plugins.footnote import footnote_plugin
@@ -19,23 +17,6 @@ from mdit_py_plugins.dollarmath import dollarmath_plugin
 
 PREVIEW = os.environ.get("SITE_PREVIEW") == "true"
 MARKDOWN = MarkdownIt("commonmark", {"html": True}).enable("table").use(footnote_plugin).use(dollarmath_plugin)
-
-
-def metadata(path):
-    text = path.read_text(encoding="utf-8")
-    data = {}
-    if path.suffix == ".md" and text.startswith("---\n"):
-        _, front, text = text.split("---", 2)
-        data = yaml.safe_load(front) or {}
-    if path.suffix == ".typ":
-        for field in ("title", "description", "date"):
-            match = re.search(r'\b' + field + r':\s*"([^"]*)"', text)
-            if match:
-                data[field] = match[1]
-    sidecar = path.parent / "post.yaml"
-    if sidecar.exists():
-        data.update(yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {})
-    return data, text
 
 
 def visible(path):
@@ -77,15 +58,6 @@ def prune_unpublished(site):
         else:
             for extension in (".html", ".pdf"):
                 target.with_suffix(extension).unlink(missing_ok=True)
-
-
-def stamp(value):
-    if isinstance(value, datetime):
-        value = value.isoformat()
-    elif isinstance(value, date):
-        value = value.isoformat()
-    moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 def document(title, body, description="", path="/"):
@@ -147,15 +119,10 @@ def add_cover(post, source, data):
     cover = data.get("cover")
     if not cover:
         return
-    if not isinstance(cover, str) or not cover.startswith("assets/") or "\\" in cover or ".." in cover.split("/"):
-        raise ValueError(f"头图路径应在本篇的 assets/ 目录内 — {source}")
-    image = source.parent / cover
+    image = cover_path(source, cover)
     relative = image.relative_to("content")
-    if (not image.resolve().is_relative_to(source.parent.resolve() / "assets")
-            or image.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
-            or any(part.startswith("_") for part in relative.parts)
-            or not image.is_file() or not asset_visible(image)):
-        raise ValueError(f"头图不可用 — {image}")
+    if not asset_visible(image):
+        raise ValueError(f"头图不可见 — {image}")
     post.update(cover="/" + quote(relative.as_posix()), coverAlt=str(data.get("cover_alt") or ""))
 
 
@@ -164,39 +131,37 @@ def finalize(site):
     build_markdown(site)
     manifest, members = archives.load()
     posts = []
-    for section in ("Blog", "Muse"):
-        sources = sorted(Path("content", section).glob("*/index.*"))
-        for source in sources:
-            if source.suffix not in {".md", ".typ"}:
-                continue
-            target = site / source.relative_to("content").with_suffix(".html")
-            if not visible(source):
-                if target.exists():
-                    target.unlink()
-                continue
-            data, _ = metadata(source)
-            if not target.exists() or not data.get("date"):
-                raise ValueError(f"文章缺少日期或构建结果 — {source}")
-            moment = stamp(data["date"])
-            title = str(data.get("title", source.parent.name))
-            tags = data.get("tags", [])
-            if isinstance(tags, str):
-                tags = [tags]
-            post = dict(title=title, description=str(data.get("description", "")),
-                        date=moment.isoformat(), section=section,
-                        url=f"/{section}/{quote(source.parent.name)}/",
-                        category=str(data.get("category", "未分类")), tags=tags,
-                        pinned=bool(data.get("pinned", False)), draft=bool(data.get("draft", False)))
-            post["place"] = str(data.get("place") or "")
-            post["timezone"] = str(data.get("timezone") or "Asia/Shanghai")
-            add_cover(post, source, data)
-            archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
-            raw = target.read_text(encoding="utf-8")
-            rendered = render_reader(raw, post["url"], post)
-            soup = BeautifulSoup(rendered, "html.parser")
-            post["text"] = soup.article.get_text(" ", strip=True)
-            posts.append(post)
-            target.write_text(rendered, encoding="utf-8")
+    for source in sources():
+        section = source.parts[1]
+        target = site / source.relative_to("content").with_suffix(".html")
+        if not visible(source):
+            if target.exists():
+                target.unlink()
+            continue
+        data, _ = metadata(source)
+        validate(source, data)
+        if not target.exists():
+            raise ValueError(f"文章缺少构建结果 — {source}")
+        moment = stamp(data["date"])
+        title = str(data.get("title", source.parent.name))
+        tags = data.get("tags", [])
+        if isinstance(tags, str):
+            tags = [tags]
+        post = dict(title=title, description=str(data.get("description", "")),
+                    date=moment.isoformat(), section=section,
+                    url=f"/{section}/{quote(source.parent.name)}/",
+                    category=str(data.get("category", "未分类")), tags=tags,
+                    pinned=bool(data.get("pinned", False)), draft=bool(data.get("draft", False)))
+        post["place"] = str(data.get("place") or "")
+        post["timezone"] = str(data.get("timezone") or "Asia/Shanghai")
+        add_cover(post, source, data)
+        archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
+        raw = target.read_text(encoding="utf-8")
+        rendered = render_reader(raw, post["url"], post)
+        soup = BeautifulSoup(rendered, "html.parser")
+        post["text"] = soup.article.get_text(" ", strip=True)
+        posts.append(post)
+        target.write_text(rendered, encoding="utf-8")
     about = site / "About/index.html"
     if about.is_file():
         about.write_text(render_reader(about.read_text(encoding="utf-8"), "/About/"), encoding="utf-8")

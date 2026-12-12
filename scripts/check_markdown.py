@@ -14,9 +14,9 @@ from bs4 import BeautifulSoup
 original=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="blog-check-") as folder:
     root=Path(folder)
-    for name in ("build.py","publishing.py","config.typ"):
+    for name in ("build.py","publishing.py","authoring.py","typst_backend.py","config.typ"):
         shutil.copy2(original/name,root/name)
-    for name in ("tufted-lib","homepage","assets"):
+    for name in ("tufted-lib","homepage","assets","examples"):
         shutil.copytree(original/name,root/name,ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("index.typ","Blog/index.typ","Muse/index.typ","imgs/siteicon.svg"):
         dest=root/"content"/name
@@ -123,3 +123,47 @@ $$
     assert (root/"_site/Archive/first/index.html").exists()
     assert len(BeautifulSoup(typ_page.read_text(encoding="utf-8"),"html.parser").select("article img.original")) == 1
     print("Verified Markdown table, footnote and math output. Production excludes draft page, asset and search entry.")
+
+    def cli(*args, ok=True):
+        result = subprocess.run([sys.executable,"build.py",*args],cwd=root,env=env,
+                                capture_output=True,text=True,encoding="utf-8",timeout=120)
+        assert (result.returncode == 0) == ok, result.stdout + result.stderr
+        return result.stdout
+
+    cli("new","Blog/handwritten","--title","A: x --- y","--format","md")
+    cli("new","Blog/handwritten","--title","overwrite",ok=False)
+    cli("new","Blog/../outside","--title","escape",ok=False)
+    cli("new","Muse/geometry","--title","几何","--format","typ")
+    folder = root / "content/Muse/geometry"
+    module = folder / "_parts"
+    module.mkdir()
+    (module / "helper.typ").write_text('#let example = read("text.txt")\n')
+    data = module / "text.txt"
+    data.write_text("first-marker")
+    with (folder / "index.typ").open("a",encoding="utf-8") as stream:
+        stream.write('\n#import "_parts/helper.typ": example\n#example\n\n$x^2$ #footnote[Note]\n')
+        if "--packages" in sys.argv:
+            stream.write((original/"examples/packages/cetz.typ").read_text(encoding="utf-8"))
+    cli("check")
+    cli("build","--drafts")
+    result = site/"Muse/geometry/index.html"
+    parsed = BeautifulSoup(result.read_text(encoding="utf-8"),"html.parser")
+    assert parsed.h1.get_text(strip=True) == "几何" and parsed.select_one(".draft-banner")
+    assert "first-marker" in parsed.article.get_text() and parsed.select_one("article .marginnote")
+    assert "A: x --- y" in (site/"Blog/handwritten/index.html").read_text(encoding="utf-8")
+    assert not (result.parent/"_parts").exists()
+    assert not list(site.rglob("*.deps"))
+    if "--packages" in sys.argv:
+        assert len(parsed.select("article svg"))>=2, "CeTZ frame and native formula should both render"
+        print("CeTZ 0.4.2 and Typst equation both produced inline SVG")
+    raw = root/".build-cache/typst/content/Muse/geometry/index.html"
+    before = raw.stat().st_mtime_ns
+    cli("build","--drafts")
+    assert raw.stat().st_mtime_ns == before, "unchanged Typst should hit cache"
+    data.write_text("second-marker-changed")
+    cli("build","--drafts")
+    assert "second-marker-changed" in result.read_text(encoding="utf-8")
+    cli("build")
+    assert not result.exists() and not (site/"Blog/handwritten/index.html").exists()
+    assert "second-marker-changed" not in (site/"search.json").read_text(encoding="utf-8")
+    print("Verified both new commands, draft isolation, compiler cache and nested read() dependency")

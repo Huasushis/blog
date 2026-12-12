@@ -4,35 +4,7 @@
 # dependencies = ["beautifulsoup4==4.14.3", "markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "PyYAML==6.0.3"]
 # ///
 
-"""
-Tufted Blog Template 构建脚本
-
-这是一个跨平台的构建脚本，用于将 Typst (.typ) 文件编译为 HTML 和 PDF，
-并复制静态资源到输出目录。
-
-支持增量编译：只重新编译修改后的文件，加快构建速度。
-
-用法:
-    uv run build.py build       # 完整构建 (HTML + PDF + 资源)
-    uv run build.py html        # 仅构建 HTML 文件
-    uv run build.py pdf         # 仅构建 PDF 文件
-    uv run build.py assets      # 仅复制静态资源
-    uv run build.py clean       # 清理生成的文件
-    uv run build.py preview     # 启动本地预览服务器（默认端口 8000）
-    uv run build.py preview -p 3000  # 使用自定义端口
-    uv run build.py --help      # 显示帮助信息
-
-增量编译选项:
-    --force, -f                 # 强制完整重建，忽略增量检查
-
-预览服务器选项:
-    --port, -p PORT             # 指定服务器端口号（默认: 8000）
-
-也可以直接使用 Python 运行:
-    python build.py build
-    python build.py build --force
-    python build.py preview -p 3000
-"""
+"""Build huasushis.net. Run uv run build.py --help for all commands."""
 
 import argparse
 import os
@@ -40,14 +12,14 @@ import re
 import shutil
 import subprocess
 import sys
-import threading
-import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
+import authoring
 import publishing
+import typst_backend
 
 # ============================================================================
 # 配置
@@ -184,214 +156,6 @@ def get_file_updated_time(path: Path) -> str:
     return dt.isoformat()
 
 
-def is_dep_file(path: Path) -> bool:
-    """
-    判断一个文件是否被追踪为依赖）。
-
-    content/ 下的普通页面文件不被视为模板文件，因为它们是独立的页面，
-    不应该相互依赖。
-
-    参数:
-        path: 文件路径
-
-    返回:
-        bool: 是否是依赖文件
-    """
-    try:
-        resolved_path = path.resolve()
-        project_root = Path(__file__).parent.resolve()
-        content_dir = (project_root / CONTENT_DIR).resolve()
-
-        # config.typ 是依赖文件
-        if resolved_path == (project_root / CONFIG_FILE).resolve():
-            return True
-
-        # 检查是否在 content/ 目录下
-        try:
-            relative_to_content = resolved_path.relative_to(content_dir)
-            # content/_* 目录下的文件视为依赖文件
-            parts = relative_to_content.parts
-            if len(parts) > 0 and parts[0].startswith("_"):
-                return True
-            # content/ 下的其他文件不是依赖文件
-            return False
-        except ValueError:
-            # 不在 content/ 目录下，视为依赖文件（如 config.typ）
-            return True
-
-    except Exception:
-        return True
-
-
-def find_typ_dependencies(typ_file: Path) -> set[Path]:
-    """
-    解析 .typ 文件中的依赖（通过 #import 和 #include 导入的文件）。
-
-    只追踪 .typ 文件的依赖，忽略 content/ 下的普通页面文件。
-    其他资源文件（如 .md, .bib, 图片等）通过 copy_content_assets 处理。
-
-    参数:
-        typ_file: .typ 文件路径
-
-    返回:
-        set[Path]: 依赖的 .typ 文件路径集合
-    """
-    dependencies: set[Path] = set()
-
-    try:
-        content = typ_file.read_text(encoding="utf-8")
-    except Exception:
-        return dependencies
-
-    # 获取文件所在目录，用于解析相对路径
-    base_dir = typ_file.parent
-
-    patterns = [
-        r'#import\s+"([^"]+)"',
-        r"#import\s+'([^']+)'",
-        r'#include\s+"([^"]+)"',
-        r"#include\s+'([^']+)'",
-    ]
-
-    for pattern in patterns:
-        for match in re.finditer(pattern, content):
-            dep_path_str = match.group(1)
-
-            # 跳过包导入（如 @preview/xxx）
-            if dep_path_str.startswith("@"):
-                continue
-
-            # 解析相对路径
-            if dep_path_str.startswith("/"):
-                # 相对于项目根目录的路径
-                dep_path = Path(dep_path_str.lstrip("/"))
-            else:
-                # 相对于当前文件的路径
-                dep_path = base_dir / dep_path_str
-
-            # 规范化路径，只追踪 .typ 文件
-            try:
-                dep_path = dep_path.resolve()
-                if dep_path.exists() and dep_path.suffix == ".typ" and is_dep_file(dep_path):
-                    dependencies.add(dep_path)
-            except Exception:
-                pass
-
-    return dependencies
-
-
-def get_all_dependencies(typ_file: Path, visited: set[Path] | None = None) -> set[Path]:
-    """
-    递归获取 .typ 文件的所有依赖（包括传递依赖）。
-
-    参数:
-        typ_file: .typ 文件路径
-        visited: 已访问的文件集合（用于避免循环依赖）
-
-    返回:
-        set[Path]: 所有依赖文件路径集合
-    """
-    if visited is None:
-        visited = set()
-
-    # 避免循环依赖
-    abs_path = typ_file.resolve()
-    if abs_path in visited:
-        return set()
-    visited.add(abs_path)
-
-    all_deps: set[Path] = set()
-    direct_deps = find_typ_dependencies(typ_file)
-
-    for dep in direct_deps:
-        all_deps.add(dep)
-        # 只对 .typ 文件递归查找依赖
-        if dep.suffix == ".typ":
-            all_deps.update(get_all_dependencies(dep, visited))
-
-    return all_deps
-
-
-def needs_rebuild(source: Path, target: Path, extra_deps: list[Path] | None = None) -> bool:
-    """
-    判断是否需要重新构建。
-
-    当以下任一条件满足时需要重建：
-    1. 目标文件不存在
-    2. 源文件比目标文件新
-    3. 任何额外依赖文件比目标文件新
-    4. 源文件的任何导入依赖比目标文件新
-    5. 源文件同目录下的任何非 .typ 文件比目标文件新（如 .md, .bib, 图片等）
-
-    参数:
-        source: 源文件路径
-        target: 目标文件路径
-        extra_deps: 额外的依赖文件列表（如 config.typ）
-
-    返回:
-        bool: 是否需要重新构建
-    """
-    # 目标不存在，需要构建
-    if not target.exists():
-        return True
-
-    target_mtime = get_file_mtime(target)
-
-    # 源文件更新了
-    if get_file_mtime(source) > target_mtime:
-        return True
-
-    # 检查额外依赖
-    if extra_deps:
-        for dep in extra_deps:
-            if dep.exists() and get_file_mtime(dep) > target_mtime:
-                return True
-
-    # 检查源文件的导入依赖
-    for dep in get_all_dependencies(source):
-        if get_file_mtime(dep) > target_mtime:
-            return True
-
-    # 检查源文件同目录下的非 .typ 资源文件（如 .md, .bib, 图片等）
-    # 只检查同一目录，不递归子目录，避免过度重编译
-    source_dir = source.parent
-    for item in source_dir.iterdir():
-        if item.is_file() and item.suffix != ".typ":
-            if get_file_mtime(item) > target_mtime:
-                return True
-
-    return False
-
-
-def find_common_dependencies() -> list[Path]:
-    """
-    查找所有文件的公共依赖（如 config.typ）。
-
-    返回:
-        list[Path]: 公共依赖文件路径列表
-    """
-    common_deps = []
-
-    # config.typ 是全局配置，修改后所有页面都需要重建
-    if CONFIG_FILE.exists():
-        common_deps.append(CONFIG_FILE)
-
-    # 可以在这里添加其他公共依赖
-    # 例如：查找 content/_* 目录下的模板文件
-    if CONTENT_DIR.exists():
-        for item in CONTENT_DIR.iterdir():
-            if item.is_dir() and item.name.startswith("_"):
-                for typ_file in item.rglob("*.typ"):
-                    common_deps.append(typ_file)
-
-    return common_deps
-
-
-# ============================================================================
-# 辅助函数
-# ============================================================================
-
-
 def find_typ_files() -> list[Path]:
     """
     查找 content/ 目录下所有 .typ 文件，排除路径中包含以下划线开头的目录的文件。
@@ -403,7 +167,9 @@ def find_typ_files() -> list[Path]:
     for typ_file in CONTENT_DIR.rglob("*.typ"):
         # 检查路径中是否有以下划线开头的目录
         parts = typ_file.relative_to(CONTENT_DIR).parts
-        if not any(part.startswith("_") for part in parts) and publishing.visible(typ_file):
+        if typ_file.name != "index.typ" and "pdf" not in typ_file.stem.lower():
+            continue  # Supporting Typst modules are imports, never standalone pages.
+        if not any(part.startswith("_") for part in parts) and publishing.visible(typ_file) and publishing.asset_visible(typ_file):
             typ_files.append(typ_file)
     return typ_files
 
@@ -422,77 +188,20 @@ def get_file_output_path(typ_file: Path, type: Literal["pdf", "html"]) -> Path:
     return SITE_DIR / relative_path.with_suffix(f".{type}")
 
 
-def run_typst_command(args: list[str]) -> bool:
-    """
-    运行 typst 命令。
-
-    参数:
-        args: typst 命令参数列表
-
-    返回:
-        bool: 命令是否成功执行
-    """
-    try:
-        result = subprocess.run(["typst"] + args, capture_output=True, text=True, encoding="utf-8")
-        if result.returncode != 0:
-            print(f"  ❌ Typst 错误: {result.stderr.strip()}")
-            return False
-        return True
-    except FileNotFoundError:
-        print("  ❌ 错误: 未找到 typst 命令。请确保已安装 Typst 并添加到 PATH 环境变量中。")
-        print("  📝 安装说明: https://typst.app/open-source/#download")
-        return False
-    except Exception as e:
-        print(f"  ❌ 执行 typst 命令时出错: {e}")
-        return False
-
-
-# ============================================================================
-# 构建命令
-# ============================================================================
-
-
-def _compile_files(
-    files: list[Path],
-    force: bool,
-    common_deps: list[Path],
-    get_output_path_func,
-    build_args_func,
-) -> BuildStats:
-    """
-    通用文件编译函数，减少重复代码。
-
-    参数:
-        files: 要编译的文件列表
-        force: 是否强制重建
-        common_deps: 公共依赖列表
-        get_output_path_func: 获取输出路径的函数
-        build_args_func: 构建编译参数的函数
-
-    返回:
-        BuildStats: 构建统计信息
-    """
+def _compile_files(files, force, extension, build_args_func):
     stats = BuildStats()
-
-    for typ_file in files:
-        output_path = get_output_path_func(typ_file)
-
-        # 增量编译检查
-        if not force and not needs_rebuild(typ_file, output_path, common_deps):
-            stats.skipped += 1
-            continue
-
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # 构建编译参数
-        args = build_args_func(typ_file, output_path)
-
-        if run_typst_command(args):
-            stats.success += 1
-        else:
-            print(f"  ❌ {typ_file} 编译失败")
+    for source in files:
+        output = get_file_output_path(source, extension)
+        try:
+            hit = typst_backend.compile_file(source, output, build_args_func(source, output), force)
+        except (ValueError, OSError, subprocess.CalledProcessError) as error:
+            print(f"Typst 编译失败，请检查 typst --version 和依赖文件。\n{error}", file=sys.stderr)
             stats.failed += 1
-
+        else:
+            if hit:
+                stats.skipped += 1
+            else:
+                stats.success += 1
     return stats
 
 
@@ -515,9 +224,6 @@ def build_html(force: bool = False) -> bool:
         return True
 
     print("正在构建 HTML 文件...")
-
-    # 获取公共依赖
-    common_deps = find_common_dependencies()
 
     def build_html_args(typ_file: Path, output_path: Path) -> list[str]:
         """构建 HTML 编译参数"""
@@ -559,17 +265,11 @@ def build_html(force: bool = False) -> bool:
             str(output_path),
         ]
 
-    stats = _compile_files(
-        html_files,
-        force,
-        common_deps,
-        lambda typ_file: get_file_output_path(typ_file, "html"),
-        build_html_args,
-    )
+    stats = _compile_files(html_files, force, "html", build_html_args)
 
     if not stats.has_failures:
         publishing.finalize(SITE_DIR)
-    print(f"✅ HTML 构建完成。{stats.format_summary()}")
+    print(f"HTML 构建完成。{stats.format_summary()}")
     return not stats.has_failures
 
 
@@ -590,9 +290,6 @@ def build_pdf(force: bool = False) -> bool:
 
     print("正在构建 PDF 文件...")
 
-    # 获取公共依赖
-    common_deps = find_common_dependencies()
-
     def build_pdf_args(typ_file: Path, output_path: Path) -> list[str]:
         """构建 PDF 编译参数"""
         return [
@@ -605,13 +302,7 @@ def build_pdf(force: bool = False) -> bool:
             str(output_path),
         ]
 
-    stats = _compile_files(
-        pdf_files,
-        force,
-        common_deps,
-        lambda typ_file: get_file_output_path(typ_file, "pdf"),
-        build_pdf_args,
-    )
+    stats = _compile_files(pdf_files, force, "pdf", build_pdf_args)
 
     print(f"✅ PDF 构建完成。{stats.format_summary()}")
     return not stats.has_failures
@@ -718,64 +409,36 @@ def clean() -> bool:
         return False
 
 
-def preview(port: int = 8000, open_browser_flag: bool = True) -> bool:
-    """
-    启动本地预览服务器。
-
-    首先尝试使用 uvx livereload（支持实时刷新），
-    如果失败则回退到 Python 内置的 http.server。
-
-    参数:
-        port: 服务器端口号，默认为 8000
-        open_browser_flag: 是否自动打开浏览器，默认为 True
-    """
+def preview(port: int = 8000, open_browser_flag: bool = True, route: str | None = None) -> bool:
+    """Build a draft when a specific article is requested. Only serve loopback."""
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import quote
     import webbrowser
 
-    if not SITE_DIR.exists():
-        print(f"  ⚠ 输出目录 {SITE_DIR} 不存在，请先运行 build 命令。")
-        return False
-
-    print("正在启动本地预览服务器（按 Ctrl+C 停止）...")
-    print()
-
-    if open_browser_flag:
-
-        def open_browser():
-            time.sleep(1.5)  # 等待服务器启动
-            url = f"http://localhost:{port}"
-            print(f"  🚀 正在打开浏览器: {url}")
+    url = f"http://127.0.0.1:{port}/"
+    if route:
+        path = authoring.article_path(route)
+        if not any((path / name).is_file() for name in ("index.md", "index.typ")):
+            raise ValueError(f"找不到文章 — {path}")
+        publishing.PREVIEW = True
+        if not build():
+            return False
+        if not (SITE_DIR / path.relative_to(CONTENT_DIR) / "index.html").is_file():
+            raise ValueError(f"文章未生成，请检查 publish 字段 — {path}")
+        url += quote(path.relative_to(CONTENT_DIR).as_posix()) + "/"
+    if not SITE_DIR.is_dir():
+        raise ValueError("请先运行 uv run build.py build 或在 preview 后指定文章路径")
+    handler = partial(SimpleHTTPRequestHandler, directory=str(SITE_DIR.resolve()))
+    with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
+        print(f"{url}  (Ctrl+C 停止)", flush=True)
+        if open_browser_flag:
             webbrowser.open(url)
-
-        # 在后台线程中打开浏览器
-        threading.Thread(target=open_browser, daemon=True).start()
-
-    # 首先尝试 uvx livereload
-    try:
-        result = subprocess.run(
-            ["uvx", "livereload", str(SITE_DIR), "-p", str(port)],
-            check=False,
-        )
-        return result.returncode == 0
-    except FileNotFoundError:
-        print("  未找到 uv，尝试 Python http.server...")
-    except KeyboardInterrupt:
-        print("\n服务器已停止。")
-        return True
-
-    # 回退到 Python http.server
-    try:
-        print("使用 Python 内置 http.server...")
-        result = subprocess.run(
-            [sys.executable, "-m", "http.server", str(port), "--directory", str(SITE_DIR)],
-            check=False,
-        )
-        return result.returncode == 0
-    except KeyboardInterrupt:
-        print("\n服务器已停止。")
-        return True
-    except Exception as e:
-        print(f"  ❌ 启动服务器失败: {e}")
-        return False
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return True
 
 
 def parse_html_metadata(html_path: Path) -> dict[str, str]:
@@ -1187,7 +850,9 @@ def build(force: bool = False) -> bool:
     results = []
 
     print()
-    results.append(build_html(force))
+    authoring.check()
+    if not build_html(force):
+        return False
     results.append(build_pdf(force))
     print()
 
@@ -1221,7 +886,7 @@ def create_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="build.py",
-        description="Tufted Blog Template 构建脚本 - 将 content 中的 Typst 文件编译为 HTML 和 PDF",
+        description="huasushis.net 构建脚本 - Markdown 与 Typst 双格式写作和发布",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 构建脚本默认只重新编译修改过的文件，可使用 -f/--force 选项强制完整重建：
@@ -1229,8 +894,8 @@ def create_parser() -> argparse.ArgumentParser:
     或 python build.py build -f
 
 使用 preview 命令启动本地预览服务器：
-    uv run build.py preview
-    或 python build.py preview -p 3000  # 使用自定义端口
+    uv run build.py new Blog/example --title 我的文章 --format md
+    uv run build.py preview Blog/example  # 使用自定义端口
 
 更多信息请参阅 README.md
 """,
@@ -1238,7 +903,14 @@ def create_parser() -> argparse.ArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command", title="可用命令", metavar="<command>")
 
+    new = subparsers.add_parser("new", help="新建一篇草稿，不覆盖已有文章")
+    new.add_argument("route", metavar="Blog/slug", help="Blog/slug 或 Muse/slug")
+    new.add_argument("--format", choices=["md", "typ"], default="md")
+    new.add_argument("--title", required=True)
+    new.add_argument("--date", help="草稿时间，ISO 8601，默认东八区当前时间")
+    subparsers.add_parser("check", help="静态检查元数据、归档和头图，无需安装 Typst")
     build_parser = subparsers.add_parser("build", help="完整构建 (HTML + PDF + 资源)")
+    build_parser.add_argument("--drafts", action="store_true", help="本地构建包括草稿")
     build_parser.add_argument("-f", "--force", action="store_true", help="强制完整重建")
 
     html_parser = subparsers.add_parser("html", help="仅构建 HTML 文件")
@@ -1251,6 +923,7 @@ def create_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("clean", help="清理生成的文件")
 
     preview_parser = subparsers.add_parser("preview", help="启动本地预览服务器")
+    preview_parser.add_argument("route", nargs="?", help="指定 Blog/slug 或 Muse/slug 时先构建再打开该篇")
     preview_parser.add_argument(
         "-p", "--port", type=int, default=8000, help="服务器端口号（默认: 8000）"
     )
@@ -1262,37 +935,38 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
-if __name__ == "__main__":
+def main():
+    os.chdir(Path(__file__).resolve().parent)
     parser = create_parser()
     args = parser.parse_args()
-
-    if args.command is None:
+    if not args.command:
         parser.print_help()
-        sys.exit(0)
-
-    # 确保在项目根目录运行
-    script_dir = Path(__file__).parent.absolute()
-    os.chdir(script_dir)
-
-    # 获取 force 参数
+        return True
+    if getattr(args, "drafts", False):
+        publishing.PREVIEW = True
     force = getattr(args, "force", False)
-
-    # 使用 match-case 执行对应的命令
     match args.command:
+        case "new":
+            authoring.new_article(args.route, args.format, args.title, args.date)
+        case "check":
+            authoring.check()
         case "build":
-            success = build(force)
+            return build(force)
         case "html":
-            success = build_html(force)
+            return build_html(force)
         case "pdf":
-            success = build_pdf(force)
+            return build_pdf(force)
         case "assets":
-            success = copy_assets()
+            return copy_assets() and copy_content_assets()
         case "clean":
-            success = clean()
+            return clean()
         case "preview":
-            success = preview(getattr(args, "port", 8000), getattr(args, "open_browser", True))
-        case _:
-            print(f"❌ 未知命令: {args.command}")
-            success = False
+            return preview(args.port, args.open_browser, args.route)
+    return True
 
-    sys.exit(0 if success else 1)
+
+if __name__ == "__main__":
+    try:
+        sys.exit(0 if main() else 1)
+    except (ValueError, OSError) as error:
+        sys.exit(f"构建中止 — {error}")

@@ -2,7 +2,7 @@ name: Remote browser review
 on:
   push:
     branches: [codex/site-renovation]
-    paths: ['scripts/browser-*', '.github/workflows/browser-review.yml', 'assets/**', 'homepage/**', 'publishing.py', 'tufted-lib/**']
+    paths: ['scripts/browser-*', '.github/workflows/browser-review.yml', 'assets/**', 'homepage/**', 'publishing.py', 'authoring.py', 'typst_backend.py', 'build.py', 'examples/**', 'scripts/check_markdown.py', 'tufted-lib/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           SITE_PREVIEW: 'true'
         run: |
           uv run build.py build -f
+          uv run scripts/check_markdown.py --packages
           uv run scripts/browser-fixture.py
       - name: Install remote browser
         run: |
