@@ -4,6 +4,8 @@ on:
     branches: [main, master, 'codex/**', 'draft/**']
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '31 1 * * 1'
 permissions:
   contents: read
   deployments: write
@@ -23,6 +25,13 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Install fonts
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
+      - name: Read aggregate article views and previous selections
+        if: github.repository == 'Huasushis/blog' && github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master' || github.ref_name == 'codex/site-renovation')
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_READ_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python scripts/weekly.py
       - name: Build site
         env:
           SITE_PREVIEW: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
@@ -31,18 +40,19 @@ jobs:
         run: |
           uv run scripts/check_markdown.py
           python scripts/test_preview_links.py
+          python scripts/test_selection.py
       - uses: actions/upload-artifact@v4
         with:
           name: site
           path: _site
       - name: Publish Pages preview or production
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.repository == 'Huasushis/blog' || vars.CF_PAGES_PROJECT != '')
         id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ./_site --project-name=myblog --branch=${{ github.ref_name }}
+          command: pages deploy ./_site --project-name=${{ vars.CF_PAGES_PROJECT || 'myblog' }} --branch=${{ github.ref_name }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
       - name: Show article preview links
         if: steps.deploy.outputs.deployment-url != ''

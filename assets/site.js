@@ -64,6 +64,35 @@
   scope.value = params.get("scope") || "";
   if (scope.selectedIndex === -1) scope.selectedIndex = 0;
   let catalog;
+  function highlight(node, raw, pattern) {
+    if (!pattern) { node.textContent = raw; return; }
+    let pos = 0;
+    for (const match of raw.matchAll(pattern)) {
+      node.append(raw.slice(pos, match.index));
+      const tag = document.createElement("mark");
+      tag.textContent = match[0];
+      node.append(tag);
+      pos = match.index + match[0].length;
+    }
+    node.append(raw.slice(pos));
+  }
+  function excerpts(body, terms) {
+    if (!terms.length || !body) return [];
+    const lower = body.toLowerCase();
+    const intervals = [];
+    const hits = terms.map(t => [lower.indexOf(t), t.length]).filter(([i])=>i>=0).sort((a,b)=>a[0]-b[0]);
+    for (const [i, length] of hits) {
+      const last = intervals[intervals.length-1];
+      if (last && i < last[1]+22) last[1] = Math.max(last[1],i+length+28);
+      else if (intervals.length<2) intervals.push([Math.max(0,i-32),i+length+(hits.length>1?35:72)]);
+      else break;
+    }
+    return intervals.map(([a,b])=>{
+      if (a && /[\uDC00-\uDFFF]/.test(body[a])) a--;
+      if (/[\uDC00-\uDFFF]/.test(body[b])) b++;
+      return (a ? "…" : "") + body.slice(a,b).trim() + (b<body.length ? "…" : "");
+    });
+  }
   function search() {
     if (!catalog) return;
     const url = new URL(location.href);
@@ -73,6 +102,8 @@
     }
     history.replaceState(null, "", url);
     const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const escaped = [...new Set(terms)].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^\x24{}()|[\]\\]/g,"\\$&"));
+    const pattern = escaped.length ? new RegExp(escaped.join("|"), "giu") : null;
     const matched = catalog.filter(p => (!scope.value ||
       (p.pack ? scope.value === "Archive" || scope.value === "pack-" + p.pack : p.section === scope.value)) &&
       terms.every(t => p.index.includes(t)));
@@ -87,9 +118,17 @@
         img.src = p.cover;
         a.append(img);
       } else a.append(icon(p.section === "Muse" ? "feather-pointed" : "book-open"));
-      text.textContent = p.title;
+      highlight(text, p.title, pattern);
       small.textContent = p.date.slice(0,10) + " · " + (p.packTitle || p.category);
       text.append(small);
+      const passages = excerpts(p.text, terms);
+      if (!passages.length && terms.length) passages.push(...excerpts(p.description, terms));
+      for (const part of passages) {
+        const passage = document.createElement("span");
+        passage.className = "passage";
+        highlight(passage, part, pattern);
+        text.append(passage);
+      }
       a.append(text, icon("arrow-right"));
       fragment.append(a);
     }
@@ -101,7 +140,7 @@
   scope.addEventListener("change", search);
   status.textContent = "搜索索引加载中…";
   fetch("/search.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
-    catalog = data.map(p => ({...p, index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.tags||[])].join(" ").toLowerCase()}));
+    catalog = data.map(p => ({...p, text:(p.text||"").replace(/\s+/g," "), index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.tags||[])].join(" ").toLowerCase()}));
     search();
   }).catch(() => status.textContent = "搜索索引加载失败，请刷新重试。");
 })();

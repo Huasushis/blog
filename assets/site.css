@@ -124,6 +124,7 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .timeline .strip { border-bottom:1px solid var(--edge); padding-bottom:14px; margin-bottom:0; min-height:47px }
 .timeline .issue .action { margin-left:auto }
 .timeline .selected-title { display:none }
+@media (max-width:860px) { .timeline .extra { display:none } }
 @media (min-width:861px) {
   .timeline.split { display:grid; grid-template-columns:minmax(0,1fr) 32%; column-gap:clamp(32px,4vw,64px) }
   .split>.issue,.split>.post:not(.selected) { grid-column:1 }
@@ -322,3 +323,8 @@ dialog::backdrop { background:#13203388 }
   .timeline .post:not(.full-cover) .post-text .icon { display:inline-block }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important; scroll-behavior:auto!important } }
+
+#search-results a>span { min-width:0; overflow-wrap:anywhere }
+#search-results .passage { display:block; font-size:.91rem; line-height:1.65; margin-top:.3em; color:var(--ink) }
+#search-results mark { color:var(--accent); background:var(--soft); font-weight:650 }
+[data-theme="dark"] article [role=math] .typst-frame { filter:invert(1) }

@@ -100,15 +100,16 @@ def archive_card(post, eager=False, show_section=False):
 {picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{icon("arrow-right")}</div></a>"""
 
 
-def reading_list(subset, number):
+def reading_list(subset, number, picks=None):
     if not subset:
         return '<p>暂无文章</p>'
     first = number == 1
     # Keep the latest entry and pinned items in the main column. The side
-    # column uses articles on this page only. Mobile reads the same DOM in order.
+    # column may also feature older posts. Mobile retains exactly the original slice.
     eligible = [p for p in subset[1:] if p.get("cover") and not p.get("draft")
                 and (p.get("pack") or not p.get("pinned"))]
-    picks = eligible[:min(2, len(subset) // 3)] if first else []
+    if picks is None:
+        picks = eligible[:min(2, len(subset) // 3)] if first else []
     rows = []
     for illustrated, group in groupby(subset, lambda p: bool(p.get("cover"))):
         members = list(group)
@@ -117,6 +118,7 @@ def reading_list(subset, number):
             if p in picks:
                 flags += " selected"
             rows.append(post_card(p, flags))
+    rows.extend(post_card(p, " selected extra") for p in picks if p not in subset)
     variant = "first-page" if first else "past-page"
     heading = "最近发布" if first else "往期文章"
     title = f'<div class="strip issue"><h2>{heading}</h2><a class="action" href="/Topics/">{icon("hashtag")}按分类</a></div>'
@@ -126,9 +128,9 @@ def reading_list(subset, number):
     return f'<div class="posts timeline {variant}">{title}{"".join(rows)}</div>'
 
 
-def feed(posts, number, size):
+def feed(posts, number, size, picks):
     start = (number - 1) * size
-    listing = reading_list(posts[start:start + size], number)
+    listing = reading_list(posts[start:start + size], number, picks if number == 1 else [])
     pages = (len(posts) + size - 1) // size
     if pages <= 1:
         return listing
@@ -188,13 +190,15 @@ def render_indexes(site, posts, archive, manifest):
     intro = """<div><h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>
 <div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
 <figure class="mast-art"><img class="seal" src="/assets/home-mark.png" width="140" height="140" alt=""></figure>"""
+    from .selection import weekly
     ordered = posts + entries
+    picks = weekly(site, ordered)
     size = 8
     pages = max(1, (len(ordered) + size - 1) // size)
     for number in range(1, pages + 1):
         key = "" if number == 1 else f"Page/{number}"
         title = "新子文鉴" if number == 1 else f"第 {number} 页 · 新子文鉴"
-        save(key, title, intro, feed(ordered, number, size), "home", info)
+        save(key, title, intro, feed(ordered, number, size, picks), "home", info)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
         save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))

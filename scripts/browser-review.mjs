@@ -51,7 +51,7 @@ async function review(label, viewport) {
     assert.equal(await page.locator('#menu a[href="/Topics/Atlas/"]').count(),1)
     await screenshot(page, 'blog-home-' + label)
     assert.equal(await page.locator(".shelf,[data-turn]").count(),0)
-    assert.equal(await page.locator(".timeline .post").count(),8)
+    assert.equal(await page.locator(".timeline .post:not(.extra)").count(),8)
     assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
     await page.screenshot({path:output+"/home-all-"+label+".png",fullPage:true})
     await page.locator("#theme").click()
@@ -83,11 +83,12 @@ async function review(label, viewport) {
       result.smallCover=await checkCovers(".post.illustrated:not(.selected)>.thumb img")
       result.homeCover=await checkCovers(".post.selected>.thumb img")
       assert(result.homeCover[0]>result.smallCover[0]*2)
-      const boxes=await page.locator(".timeline .post").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
-      assert(boxes[2].left>boxes[0].right && boxes[2].bottom<=boxes[3].top)
+      const boxes=await page.locator(".timeline .post:not(.extra)").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
+      const right=await page.locator(".timeline .selected").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
+      assert(right[0].left>boxes[0].right && right[0].bottom<=right[1].top)
     } else {
       result.homeCover=await checkCovers(".full-cover>.thumb img")
-      const boxes=await page.locator(".timeline .post").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
+      const boxes=await page.locator(".timeline .post:not(.extra)").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
       assert(boxes.every((r,i)=>!i||r.top>=boxes[i-1].bottom))
     }
     const image=await page.locator(".timeline img").first().evaluate(img => ({
@@ -102,12 +103,12 @@ async function review(label, viewport) {
       await noPageOverflow(page)
       await page.screenshot({path:output+"/layout-"+name+"-"+label+".png",fullPage:true})
     }
-    assert.equal(await page.locator(".timeline .post").count(),8)
+    assert.equal(await page.locator(".timeline .post:not(.extra)").count(),8)
     assert.equal(await page.locator("a[rel=next]").getAttribute("href"),"/Page/2/")
     const snapshot=await page.locator(".wrap").innerHTML()
     await page.mouse.move(0,0)
     await sample("mixed")
-    assert.equal(await page.locator(".timeline .post").count(),8)
+    assert.equal(await page.locator(".timeline .post:not(.extra)").count(),8)
     if (label==="mobile") {
       const single=await checkCovers(".timeline .post:not(.full-cover) img")
       const large=await checkCovers(".timeline .full-cover img")
@@ -116,7 +117,7 @@ async function review(label, viewport) {
     await page.locator(".wrap").evaluate((el,html)=>{el.innerHTML=html},snapshot)
     await page.locator("a[rel=next]").click()
     await checkShell()
-    assert.equal(await page.locator(".timeline .post").count(),8)
+    assert.equal(await page.locator(".timeline .post:not(.extra)").count(),8)
     assert.equal(await page.locator("a[rel=prev]").getAttribute("href"),"/")
     assert.equal(await page.locator(".past-page").count(),1)
     assert.equal(await page.locator(".selected").count(),0)
@@ -201,6 +202,13 @@ async function review(label, viewport) {
     await page.locator("#query").fill("CUDA")
     await page.locator("#scope").selectOption("Blog")
     await page.locator(`#search-results a[href="${article}"]`).waitFor()
+    await page.locator("#search-results .passage mark").first().waitFor()
+    assert.equal((await page.locator("#search-results .passage mark").first().innerText()).toLowerCase(),"cuda")
+    await page.locator("#query").fill("cuda 算力")
+    await page.locator("#search-results .passage mark").filter({hasText:/cuda/i}).first().waitFor()
+    await screenshot(page,"search-snippet-"+label)
+    await page.locator("#query").fill("[<img>.*$+")
+    assert.equal(await page.locator("#search-results img").count(),0)
     await page.locator("#query").fill("省选")
     await page.locator("#scope").selectOption("Archive")
     await page.locator('#search-results a').filter({ hasText: "2024 省选游记" }).waitFor()
@@ -296,6 +304,23 @@ async function review(label, viewport) {
       }
       await noPageOverflow(page)
       await screenshot(page,"math-"+format+"-"+label)
+      if(label==="mobile") {
+        const end=await equations.last().evaluate(svg=>{
+          for(let p=svg.parentElement;p && p.tagName!=="ARTICLE";p=p.parentElement) {
+            if(p.scrollWidth>p.clientWidth+2 && /auto|scroll/.test(getComputedStyle(p).overflowX)){
+              p.scrollLeft=p.scrollWidth
+              return p.scrollLeft>0&&p.scrollWidth-p.clientWidth-p.scrollLeft<=1
+            }
+          }
+          return false
+        })
+        assert(end,"Long "+format+" equation cannot scroll to its end")
+      }
+      await page.locator("#theme").click()
+      await pause(250)
+      await screenshot(page,"math-dark-"+format+"-"+label)
+      await page.locator("#theme").click()
+      await pause(230)
       await refs.nth(1).click()
       await page.locator(".note-dialog[open]").waitFor()
       assert((await page.locator(".note-content").innerText()).includes("第一条旁注"))
