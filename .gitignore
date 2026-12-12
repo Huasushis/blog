@@ -7,6 +7,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+# Static asset from the high-school site, kept at its original path.
+!/content/Archive/high-school/assets/build/
 
 # uv
 .venv/
@@ -32,3 +34,6 @@ Thumbs.db
 
 # todo
 TODO.md
+
+# Compiler artifacts (may include drafts and absolute package paths)
+.build-cache/

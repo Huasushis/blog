@@ -1,0 +1,8 @@
+high-school:
+  title: 高中
+  about: /Archive/high-school/about/
+  snapshot: archived-posts.json
+  taxonomy: atlas/taxonomy.json
+  thumbnails: thumbs
+  aliases:
+    /Archive/2024-provincial-selection/: /2024/2024 省选游记：穿越迷雾/

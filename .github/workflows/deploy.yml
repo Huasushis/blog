@@ -1,49 +1,61 @@
-name: Build & Deploy to EdgeOne
-
+name: Build and publish
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'codex/**', 'draft/**']
+  pull_request:
   workflow_dispatch:
-
+  schedule:
+    - cron: '31 1 * * 1'
+permissions:
+  contents: read
+  deployments: write
+concurrency:
+  group: pages-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Install System Dependencies
+      - uses: typst-community/setup-typst@v4
+        with:
+          typst-version: '0.14.2'
+      - uses: astral-sh/setup-uv@v7
+      - name: Install fonts
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
+      - name: Read aggregate article views and previous selections
+        if: github.repository == 'Huasushis/blog' && github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master' || github.ref_name == 'codex/site-renovation')
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_READ_TOKEN }}
+        run: python scripts/weekly.py
+      - name: Build site
+        env:
+          SITE_PREVIEW: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
+        run: uv run build.py build -f
+      - name: Verify Markdown and draft isolation
         run: |
-          sudo apt update
-          sudo apt install -y xz-utils
-          sudo apt install -y fonts-noto fonts-noto-cjk fonts-noto-color-emoji
-          sudo fc-cache -fv
-      
-      - name: Setup Typst
-        uses: typst-community/setup-typst@v4
-      
-      - name: Setup UV
-        uses: astral-sh/setup-uv@v7
-    
-      - name: Run Build Script
-        run: |
-          uv run build.py build -f
-
-      - name: Deploy to Cloudflare Pages
+          uv run scripts/check_markdown.py
+          python scripts/test_preview_links.py
+          python scripts/test_selection.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site
+      - name: Publish Pages preview or production
+        if: github.event_name != 'pull_request' && (github.repository == 'Huasushis/blog' || vars.CF_PAGES_PROJECT != '')
+        id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ./_site --project-name=myblog
-          # Optional: Enable this if you want to have GitHub Deployments triggered
+          command: pages deploy ./_site --project-name=${{ vars.CF_PAGES_PROJECT || 'myblog' }} --branch=${{ github.ref_name }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-      
-      # - name: Deploy to EdgeOne
-      #   run: |
-      #     # 使用官方 CLI 部署 _site 目录
-      #     npx edgeone pages deploy ./_site -n myblog -t ${{ secrets.EDGEONE_API_TOKEN }} -e production
-      #   env:
-      #     # 从仓库密钥中读取 Token
-      #     EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+      - name: Show article preview links
+        if: steps.deploy.outputs.deployment-url != ''
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.deployment-url }}
+          BRANCH_PREVIEW_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+        run: python scripts/preview_links.py

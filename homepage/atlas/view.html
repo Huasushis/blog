@@ -1,0 +1,39 @@
+<section id="atlas" aria-label="文章坐标">
+  <div class="field-view">
+    <div id="stage" tabindex="0" aria-label="文章画布，方向键平移，加减键缩放，0 复位">
+      <div id="window"><div id="photos"></div></div>
+      <svg id="lines" aria-hidden="true"></svg>
+      <div id="directions"></div>
+      <svg id="axes" aria-label="文章坐标轴"></svg>
+      <button id="origin" aria-label="筛选" title="筛选"></button>
+      <div id="tokens" role="group" aria-label="已固定的切片，往画布拖出可解除"></div>
+      <div id="readout" hidden></div>
+      <button id="empty" hidden>找回文章</button>
+    </div>
+    <div id="controls">
+      <button id="index" title="按标题查找文章" aria-label="按标题查找文章">@icon(magnifying-glass)<span id="count"></span></button>
+      <button id="filter" title="筛选" aria-label="筛选"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg></button>
+      <button id="spread" aria-pressed="false" aria-label="沿坐标散开" title="沿坐标散开 · 拖到一起可以叠放"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z"/></svg><span>散开</span></button>
+      <button id="tiles" aria-pressed="false" aria-label="平铺" title="平铺 · 按内容相似度展开"><svg viewBox="0 0 24 24"><path d="M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z"/></svg><span>平铺</span></button>
+      <button id="walk" hidden aria-pressed="false" aria-label="随机游走" title="沿连线随机游走"><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z"/></svg><span>漫游</span></button>
+      <button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="zoom" aria-label="缩放到原大" title="缩放到原大">100%</button>
+      <button id="plus" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button id="home" aria-label="恢复初始视图" title="恢复初始视图"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
+      <button id="help" aria-label="操作说明" title="操作说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2M12 17v.15"/></svg></button>
+    </div>
+  </div>
+  <aside id="preview" aria-label="文章预览">
+    <div class="info"><time id="date"></time><button id="category"></button>
+      <button id="prev" aria-label="上一篇" title="上一篇">@icon(chevron-left)</button>
+      <button id="next" aria-label="下一篇" title="下一篇">@icon(chevron-right)</button>
+    </div>
+    <div id="article" aria-live="polite"></div>
+    <img class="reader" src="reader.webp" width="420" height="420" alt="">
+  </aside>
+</section>
+<dialog id="picker" aria-labelledby="pickerTitle">
+  <div class="dialog-head"><h2 id="pickerTitle"></h2><button class="ui-close" id="close" aria-label="关闭">@icon(xmark)</button></div>
+  <div id="pick"></div>
+</dialog>
+<noscript><a href="/Topics/">按分类</a></noscript>
