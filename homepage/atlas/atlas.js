@@ -219,21 +219,14 @@ function loosePlan(terms,base){
   const rim=clamp(w*.024,2,8),font=clamp(w*.073,12,19)
   const h=(w-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
   const gap=mobile?13:23,dx=w+gap,dy=h+gap
-  const occupied=new Map(),groups=new Map(),sets=new Map()
-  for(const ids of manual)for(const id of ids)sets.set(id,ids)
+  const occupied=new Map(),cards=[],slots=new Map()
+  // Give each article its own home even when hidden under another print.
+  // Changing just the stack order must not repack the rest of the canvas.
   for(const r of rowsInView){
-    const ids=sets.get(r.id)||[r.id]
-    if(!groups.has(ids))groups.set(ids,[])
-    groups.get(ids).push(r)
-  }
-  const cards=[]
-  for(const [ids,items] of groups){
-    items.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id))
-    const r=items.find(r=>r.id===chosen)||items.at(-1)
-    const anchor=items[0],pin=placements.get(anchor.id)
-    const pos=project(terms,anchor)
+    const pin=placements.get(r.id),pos=project(terms,r)
     const tx=pos.x+w*(pin?.x??.28),ty=pos.y+w*(pin?.y??.13)
-    cards.push({r,items,selected:r.id===chosen,w,h,rim,font,tx,ty,rank:pin?.order||0})
+    const card={r,items:[r],selected:r.id===chosen,w,h,rim,font,tx,ty,rank:pin?.order||0}
+    cards.push(card);slots.set(r.id,card)
   }
   cards.sort((a,b)=>b.rank-a.rank||a.items[0].id-b.items[0].id)
   const visible=[]
@@ -251,6 +244,17 @@ function loosePlan(terms,base){
       occupied.set(col+","+row,card)
       card.tx=x;card.ty=y;break
     }
+  }
+  for(const ids of manual){
+    const items=ids.filter(id=>slots.has(id)).map(id=>rows[id])
+    if(items.length<2)continue
+    const card=slots.get(items[0].id)
+    card.items=items
+    card.r=items.find(r=>r.id===chosen)||items.at(-1)
+    card.selected=card.r.id===chosen
+    for(const r of items.slice(1))slots.delete(r.id)
+  }
+  for(const card of slots.values()){
     if(card.tx+w/2<=O.x+(mobile?14:21)||card.tx-w/2>=W||card.ty+h/2<=O.y+23||card.ty-h/2>=H)beyond.push(card)
     else visible.push(card)
   }
@@ -273,16 +277,12 @@ function dropPrint(p){
   const old=manual.find(ids=>ids.includes(id))
   if(old){
     old.splice(old.indexOf(id),1)
-    const below=p.items.find(r=>r.id!==id)
-    if(below)pinHere(below.id,p.tx,p.ty,p.w)
     if(old.length<2)manual=manual.filter(ids=>ids!==old)
   }
   if(target){
     let stack=manual.find(ids=>ids.includes(target.r.id))
     if(!stack){stack=[target.r.id];manual.push(stack)}
     stack.push(id)
-    pinHere(target.items[0].id,target.tx,target.ty,target.w)
-    placements.delete(id)
   }else pinHere(id,p.x,p.y,p.w)
   select(p.r)
 }
@@ -940,9 +940,13 @@ function updatePhotos(){
   }
   if(flat) {
     connections=[]
+    for(const p of active)p.neighbors=[]
     for(const e of atlasMap.edges){
       const p=nodes.get(e.a),q=nodes.get(e.b)
-      if(p&&q)connections.push([p,q,!e.similarity])
+      if(!p||!q)continue
+      connections.push([p,q,!e.similarity])
+      const weight=.15+.28*e.similarity
+      p.neighbors.push({node:q,weight});q.neighbors.push({node:p,weight})
     }
     $("directions").replaceChildren()
     guides=[]
@@ -1102,7 +1106,7 @@ function tick(time) {
   if(moving||leaving.size||travel)invalidate()
 }
 function phaseAt(next){
-  zoom=flat?clamp(next,.092,mobile?1.65:2.05):clamp(next,.025,6.5)
+  zoom=flat?clamp(next,.045,mobile?1.65:2.05):clamp(next,.025,6.5)
   phase()
 }
 function zoomAt(p,factor,direction){

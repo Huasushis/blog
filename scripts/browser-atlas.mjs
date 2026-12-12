@@ -280,6 +280,11 @@ export async function atlasReview(instance, label, visit, result) {
     const {points,edges,links}=articleMap(list)
     const q=[0],seen=new Set(q)
     for(const id of q)for(const [p] of links.get(id))if(!seen.has(p)){seen.add(p);q.push(p)}
+    const list2=[...points.values()]
+    for(let i=1;i<list2.length;i++)for(let j=0;j<i;j++){
+      const a=list2[i],b=list2[j]
+      if(Math.abs(a.x-b.x)<.92 && Math.abs(a.y-b.y)<.92)throw Error("overlapping photos on map")
+    }
     return [points.size,edges.length,seen.size]
   })
   assert.equal(graph[2],129)
