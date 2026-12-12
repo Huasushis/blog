@@ -116,17 +116,33 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .post.surface { grid-template-columns:minmax(0,1fr) auto; padding-block:17px; gap:22px }
 .post.surface.illustrated { grid-template-columns:auto minmax(0,1fr) auto }
 .post.surface>.thumb { width:132px }
+.post.surface .post-text .icon { display:none }
 .post.surface>.icon { color:var(--accent); margin-right:6px }
 .post.surface .post-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 13px; padding-top:0; margin-bottom:2px }
 .post.surface .summary p { margin-top:3px }
-.modes { gap:7px; flex-wrap:wrap }
-.modes .action { color:var(--muted); min-height:40px; font-size:.94rem }
-.modes .action[aria-current] { color:var(--accent); background:var(--tint) }
-.modes .action:last-child { margin-left:auto; color:var(--accent) }
-.modes .action:hover { background:var(--soft); color:var(--accent) }
-.photo-index { border-top:1px solid var(--edge); padding-top:22px }
-.photo-index .album>div:last-child { color:var(--muted); font-size:.8rem }
-.photo-index h3 { color:var(--ink) }
+.timeline { border:0 }
+.timeline .strip { border-bottom:1px solid var(--edge); padding-bottom:14px; margin-bottom:0; min-height:47px }
+.timeline .issue .action { margin-left:auto }
+.timeline .selected-title { display:none }
+@media (min-width:861px) {
+  .timeline.split { display:grid; grid-template-columns:minmax(0,1fr) 32%; column-gap:clamp(32px,4vw,64px) }
+  .split>.issue,.split>.post:not(.selected) { grid-column:1 }
+  .split .selected-title { display:flex; grid-area:1/2 }
+  .selected-title h2 { font-size:1.23rem }
+  .selected-title .icon { color:var(--accent); font-size:.82em }
+  .split .post.selected { grid-column:2; grid-row:2/span 3; grid-template-columns:minmax(0,1fr); gap:10px;
+    border:0; align-self:start; padding-block:17px; color:var(--muted) }
+  .split .post.selected~.post.selected { grid-row:5/span 3 }
+  .split .selected>.thumb { width:100%; grid-area:1/1 }
+  .split .selected>.summary { grid-area:2/1; padding-right:24px }
+  .split .selected .post-meta { font-size:.82rem; gap:3px 8px }
+  .split .selected .post-meta strong { color:var(--muted); font-weight:400 }
+  .split .selected h2 { font-size:1rem; color:var(--ink) }
+  .split .selected:hover h2 { color:var(--accent) }
+  .split .selected .summary p,.split .selected .category { display:none }
+  .split .selected>.icon { grid-area:2/1; justify-self:end; margin:0; color:var(--accent); font-size:.85rem }
+  .split+.pager { width:calc(68% - clamp(32px,4vw,64px)) }
+}
 .samples .thumb { width:clamp(108px,12vw,156px) }
 .samples { display:flex; gap:8px }
 .post-meta time,.album time { color:var(--teal) }
@@ -248,7 +264,6 @@ dialog::backdrop { background:#13203388 }
   .pack .post-meta { flex-wrap:wrap; gap:2px 10px }
   .samples { grid-column:2; grid-row:1/3; align-self:center }
   .pack .summary { align-self:start }
-  .strip.modes .action { min-width:auto; padding:4px; font-size:.85rem }
   .post.surface { display:grid; gap:12px; padding-block:14px }
   .post.surface>.thumb { width:clamp(88px,27vw,126px) }
   .post.surface .post-meta { font-size:.8rem; gap:1px 10px }
@@ -283,5 +298,22 @@ dialog::backdrop { background:#13203388 }
   .strip { flex-wrap:wrap }
   .bar .tools { gap:0 }
   .home .mast p { font-size:.82rem }
+}
+@media (min-width:701px) {
+  .past-page .post.surface { grid-template-columns:112px minmax(0,1fr) auto; gap:18px; padding:20px 0 }
+  .past-page .post .summary { display:contents }
+  .past-page .post .post-meta { display:grid; gap:4px; align-self:center }
+  .past-page .post .post-text { grid-column:2; grid-row:1 }
+  .past-page .post .post-text .icon { display:inline-block }
+  .past-page .post>.thumb { grid-column:3; grid-row:1; width:clamp(108px,12vw,156px) }
+  .past-page .post>.icon { display:none }
+}
+@media (max-width:700px) {
+  .timeline .strip { padding-bottom:6px }
+  .timeline .post.surface.full-cover { grid-template-columns:1fr; gap:9px; padding-block:18px }
+  .timeline .full-cover .thumb { grid-row:1; grid-column:1; width:100% }
+  .timeline .full-cover .summary { grid-row:2; grid-column:1; padding-right:24px }
+  .timeline .full-cover>.icon { display:inline-block; grid-column:1; grid-row:2; justify-self:end; margin-right:0 }
+  .timeline .post:not(.full-cover) .post-text .icon { display:inline-block }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important; scroll-behavior:auto!important } }

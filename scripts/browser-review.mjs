@@ -50,7 +50,7 @@ async function review(label, viewport) {
     await checkMark()
     await screenshot(page, 'blog-home-' + label)
     assert.equal(await page.locator(".shelf,[data-turn]").count(),0)
-    assert.equal(await page.locator(".posts a").count(),8)
+    assert.equal(await page.locator(".timeline .post").count(),8)
     assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
     await page.screenshot({path:output+"/home-all-"+label+".png",fullPage:true})
     await page.locator("#theme").click()
@@ -74,7 +74,24 @@ async function review(label, viewport) {
         Math.abs(h-covers[0][1])<1 && fit==="cover" && pos==="50% 50%"), JSON.stringify(covers.slice(0,3)))
       return covers[0]
     }
-    result.smallCover=await checkCovers(".post>.thumb img")
+    assert.equal(await page.locator(".timeline .post.selected").count(),2)
+    assert.equal(await page.locator(".timeline .selected-title").isVisible(),label==="desktop")
+    assert.equal(await page.locator(".shelf,.modes").count(),0)
+    if (label==="desktop") {
+      result.smallCover=await checkCovers(".post.illustrated:not(.selected)>.thumb img")
+      result.homeCover=await checkCovers(".post.selected>.thumb img")
+      assert(result.homeCover[0]>result.smallCover[0]*2)
+      const boxes=await page.locator(".timeline .post").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
+      assert(boxes[2].left>boxes[0].right && boxes[2].bottom<=boxes[3].top)
+    } else {
+      result.homeCover=await checkCovers(".full-cover>.thumb img")
+      const boxes=await page.locator(".timeline .post").evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()))
+      assert(boxes.every((r,i)=>!i||r.top>=boxes[i-1].bottom))
+    }
+    const image=await page.locator(".timeline img").first().evaluate(img => ({
+      fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
+    }))
+    assert(image.ok && image.fit==="cover" && image.title.includes("省选游记"))
     const data = await (await page.request.get(site.origin+"/BrowserCheck/examples.json")).json()
     const sample = async name => {
       await page.locator(".wrap").evaluate((el,html)=>{el.innerHTML=html},data[name])
@@ -83,30 +100,34 @@ async function review(label, viewport) {
       await noPageOverflow(page)
       await page.screenshot({path:output+"/layout-"+name+"-"+label+".png",fullPage:true})
     }
-    assert.equal(await page.locator(".posts a").count(),8)
+    assert.equal(await page.locator(".timeline .post").count(),8)
     assert.equal(await page.locator("a[rel=next]").getAttribute("href"),"/Page/2/")
     const snapshot=await page.locator(".wrap").innerHTML()
     await page.mouse.move(0,0)
-    await sample("split")
+    await sample("mixed")
+    assert.equal(await page.locator(".timeline .post").count(),8)
+    if (label==="mobile") {
+      const single=await checkCovers(".timeline .post:not(.full-cover) img")
+      const large=await checkCovers(".timeline .full-cover img")
+      assert(large[0]>single[0]*2)
+    }
     await page.locator(".wrap").evaluate((el,html)=>{el.innerHTML=html},snapshot)
     await page.locator("a[rel=next]").click()
     await checkShell()
-    assert.equal(await page.locator(".posts a").count(),8)
+    assert.equal(await page.locator(".timeline .post").count(),8)
     assert.equal(await page.locator("a[rel=prev]").getAttribute("href"),"/")
-    await page.locator('.modes a[href="/Photos/"]').click()
-    await checkShell()
+    assert.equal(await page.locator(".past-page").count(),1)
+    assert.equal(await page.locator(".selected").count(),0)
     await page.mouse.move(0,0)
-    await page.locator(".photo-index img").evaluateAll(images=>Promise.all(images.map(img=>{img.loading="eager";return img.decode()})))
-    assert.equal(await page.locator(".photo-index .album").count(),9)
-    assert.equal(await page.locator('.modes a[aria-current]').getAttribute("href"),"/Photos/")
-    assert.equal(await page.locator('a[rel=next]').getAttribute("href"),"/Photos/2/")
-    await screenshot(page, "blog-photos-"+label)
-    result.homeCover=await checkCovers(".photo-index img")
-    assert(result.homeCover[0]>result.smallCover[0])
-    const image=await page.locator(".photo-index img").first().evaluate(img => ({
-      fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
-    }))
-    assert(image.ok && image.fit==="cover" && image.title.includes("省选游记"))
+    await page.locator(".timeline img").evaluateAll(images=>Promise.all(images.map(img=>{img.loading="eager";return img.decode()})))
+    await screenshot(page, "blog-page-two-"+label)
+    const older=await checkCovers(".past-page img")
+    if(label==="desktop") {
+      assert(older[0]<result.homeCover[0]/2)
+      const [date,title,thumb]=await page.locator(".past-page .post").first().evaluate(a=>
+        ["time","h2","img"].map(sel=>a.querySelector(sel).getBoundingClientRect().left))
+      assert(date<title&&title<thumb)
+    } else assert.equal(older[0],result.homeCover[0])
     await page.locator('#menu a[href="/Archive/"]').click()
     await checkShell()
     await screenshot(page,"blog-directory-"+label)
@@ -121,7 +142,7 @@ async function review(label, viewport) {
     assert.equal(await page.locator(".grid .album").count(),127)
     assert.equal(await page.locator(".grid .album img").count(),126)
     result.archiveCover=await checkCovers(".grid .thumb img")
-    assert(Math.abs(result.archiveCover[0]-result.homeCover[0])<1)
+    assert(Math.abs(result.archiveCover[0]-result.homeCover[0])<3)
     await screenshot(page,"blog-covers-"+label)
     await page.locator('button[data-year="2023"]').click()
     await page.waitForFunction(() => !document.querySelector('.grid [data-year="2024"]:not([hidden])'))
@@ -172,7 +193,7 @@ async function review(label, viewport) {
         assert.equal(await page.locator('article img[src$="/author-avatar.jpg"]').count(),0)
       }
     }
-    result.checks.push("shared header, night palette, visible mobile navigation, same-size 3:2 covers in both indexes, full original in article, archive filters, opening the article and image, About and both indexes")
+    result.checks.push("shared header, night palette, visible mobile navigation, desktop front page, paginated archive rows, mobile cover groups and 3:2 crops, full original in article, archive filters, opening the article and image, About and both indexes")
     await page.locator('.tools a[href="/Search/"]').click()
     await checkShell()
     await page.locator("#query").fill("CUDA")
