@@ -107,9 +107,7 @@ def render_indexes(site, posts, archive):
     info = ''.join(map(str,original.select('head meta[name="description"], head meta[property], head meta[name^="twitter"]')))
     intro = """<div><h1>新子文鉴</h1><p>秋荷一滴露，清夜坠玄天。</p>
 <div class="bio">目前比较感兴趣的是计算机，数学和音乐。<a href="/About/">请多多指教！</a></div></div>
-<figure class="landscape"><img class="sunset" src="/Archive/assets/remote/sunset-4086848_1920.webp" alt="">
-<img class="river" src="/Archive/assets/remote/river-4245261_1920.webp" alt="">
-<img class="seal" src="/assets/home-mark.png" alt=""></figure>"""
+<figure class="mast-art"><img class="seal" src="/assets/home-mark.png" width="140" height="140" alt=""></figure>"""
     news = f'<div class="strip"><h2>最近更新</h2><a class="action" href="/Topics/">按主题 {icon("arrow-right")}</a></div>'
     save("", "新子文鉴", intro, news + collection(posts[:4]) + shelf, "home", info)
     for section in ("Blog","Muse"):

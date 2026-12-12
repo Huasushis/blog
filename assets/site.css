@@ -83,13 +83,8 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .home .mast p { font-size:1.23rem; color:var(--ink); letter-spacing:.06em }
 .bio { margin-top:20px; font-size:.98rem }
 .bio a { color:var(--accent); font-weight:600; text-decoration:underline; text-underline-offset:.2em }
-.landscape { position:relative; width:clamp(176px,18vw,245px); flex-shrink:0 }
-.landscape>img:not(.seal) { width:100%; height:auto; display:block; border-radius:3px }
-.landscape .seal { width:31%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) }
-.landscape .river,.landscape .sunset { aspect-ratio:3/2; object-fit:cover; object-position:center }
-.landscape .river { display:none!important }
-[data-theme=dark] .landscape .river { display:block!important }
-[data-theme=dark] .landscape .sunset { display:none!important }
+.mast-art { display:grid; place-items:center; width:clamp(176px,18vw,245px); aspect-ratio:3/2; flex:none }
+.mast-art .seal { width:44%; height:auto }
 .strip { margin:16px 0; gap:16px }
 .strip h2 { font-size:1.34rem; letter-spacing:.015em }
 .strip .tools { margin-left:auto; gap:8px }
@@ -218,7 +213,7 @@ dialog::backdrop { background:#13203388 }
   .home h1 { font-size:1.96rem }
   .home .mast p { font-size:.94rem; letter-spacing:0 }
   .bio { display:none }
-  .landscape { width:34% }
+  .mast-art { width:34% }
   .post { display:block; padding:14px 0 }
   .post-meta { display:flex; align-items:center; gap:12px; margin-bottom:5px; padding:0 }
   .summary h2 { font-size:1.13rem }
