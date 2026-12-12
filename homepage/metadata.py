@@ -65,7 +65,7 @@ def head(title, path, record=None, description=""):
     canonical = absolute(path)
     if home:
         label = SITE_NAME
-        page_title = f"{SITE_NAME} · {AUTHOR} 的数学与技术博客"
+        page_title = f"{SITE_NAME} · {AUTHOR} 的博客"
     else:
         label = title
         if record and record.get("packAbout"):
