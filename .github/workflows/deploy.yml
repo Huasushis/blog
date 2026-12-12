@@ -28,7 +28,9 @@ jobs:
           SITE_PREVIEW: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
         run: uv run build.py build -f
       - name: Verify Markdown and draft isolation
-        run: uv run scripts/check_markdown.py
+        run: |
+          uv run scripts/check_markdown.py
+          python scripts/test_preview_links.py
       - uses: actions/upload-artifact@v4
         with:
           name: site
@@ -46,4 +48,5 @@ jobs:
         if: steps.deploy.outputs.deployment-url != ''
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.deployment-url }}
+          BRANCH_PREVIEW_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
         run: python scripts/preview_links.py

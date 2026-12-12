@@ -4,6 +4,8 @@
 
 作者不用操作分支、Pull Request 或构建页面。这些步骤由 AI 处理。单篇预览直接打开文章，不要求从首页寻找；整站预览只用于改版验收。
 
+同一篇稿件保留原分支和文章路径。工作流优先给出固定的分支预览地址，修改后等部署成功再刷新原链接。若 Cloudflare 只返回单次部署地址，AI 需要在每次修改后给出本次的新链接。正式发布后使用 huasushis.net 上的文章地址。
+
 ## Markdown
 
 新文章放在 `content/Blog/文章名/index.md`。Muse 使用 `content/Muse/文章名/index.md`。图片放在文章自己的 `assets/` 目录。
