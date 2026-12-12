@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources, output } from "./browser-common.mjs"
+import { startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
 
 const report = { started: new Date().toISOString(), commit: process.env.GITHUB_SHA, groups: [] }
 const site = await startSite("_site")
@@ -33,28 +33,16 @@ async function review(label, viewport) {
     const visit = async path => { await page.goto(site.origin + path); await checkShell() }
     await visit("/")
     await page.locator(".post.Blog").first().waitFor()
-    const art = page.locator(".mast-art")
-    assert.equal(await art.locator("img").count(), 1)
-    assert.equal(await art.locator("img").getAttribute("src"), "/assets/home-mark.png")
-    assert.equal(await art.evaluate(el => getComputedStyle(el).backgroundImage), "none")
-    assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => /sunset-4086848|river-4245261/.test(r.name))), false)
+    const checkMark = async () => {
+      const art = page.locator(".mast-art")
+      assert.equal(await art.locator("img").count(), 1)
+      assert.equal(await art.locator("img").getAttribute("src"), "/assets/home-mark.png")
+      assert.equal(await art.evaluate(el => getComputedStyle(el).backgroundImage), "none")
+      assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => /sunset-4086848|river-4245261/.test(r.name))), false)
+      assert(await art.locator("img").evaluate(img => img.naturalWidth > 0))
+    }
+    await checkMark()
     await screenshot(page, 'blog-home-' + label)
-    // Capture alternatives in the QA tab only, keeping the C layout constant.
-    const sky = page.locator(".sky")
-    await sky.screenshot({ path: output + "/mast-a-" + label + ".png" })
-    await art.evaluate(async el => {
-      const photo = new Image()
-      photo.src = "/Archive/assets/remote/sunset-4086848_1920.webp"
-      photo.style.cssText = "width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:3px"
-      await photo.decode()
-      el.replaceChildren(photo)
-    })
-    await sky.screenshot({ path: output + "/mast-b-" + label + ".png" })
-    await screenshot(page, "photo-" + label)
-    await art.evaluate(el => el.replaceChildren())
-    await sky.screenshot({ path: output + "/mast-c-" + label + ".png" })
-    await screenshot(page, "plain-" + label)
-    await visit("/")
     assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
     const image = await page.locator(".shelf img").first().evaluate(img => ({
       fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
@@ -68,6 +56,7 @@ async function review(label, viewport) {
     await page.locator("#theme").click()
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark")
     await pause(500)
+    await checkMark()
     await screenshot(page, 'blog-night-' + label)
     await page.locator("#theme").click()
     const visibleNav = await page.locator("#menu a").evaluateAll(items => items.every(link => {
