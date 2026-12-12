@@ -5,6 +5,7 @@ from html import escape as e
 from pathlib import Path
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
+from site_settings import HOST, ORIGIN
 from .reader import normalize_notes, normalize_links, description as first_paragraph
 
 SECTIONS = {
@@ -36,7 +37,7 @@ def navigation(section):
         links.append(f'<a href="{url}"{current}><img width="24" height="24" class="marker" alt="" src="{markers[key]}">{label}</a>')
     find = '<img width="22" height="22" alt="" src="/assets/vendor/tania/nav-search.png">'
     return f"""<header class="top"><div class="bar">
-<a class="brand" href="/"><img width="26" height="26" alt="" src="/assets/home-mark.png">huasushis.net</a>
+<a class="brand" href="/"><img width="26" height="26" alt="" src="/assets/home-mark.png">{e(HOST)}</a>
 <div class="tools">{SEARCH.format(find)}
 {button('moon', '切换夜间模式', 'id="theme"')}
 </div>
@@ -49,7 +50,7 @@ def page(title, path, mast, body, *, meta="", kind=""):
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)}</title><link rel="canonical" href="https://huasushis.net{e(path)}">
+<title>{e(title)}</title><link rel="canonical" href="{ORIGIN}{e(path)}">
 <link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <link rel="icon" href="/assets/favicon.ico">{meta}
 <script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
@@ -155,7 +156,8 @@ def directory(groups, manifest):
     for slug, entries in groups.items():
         title = e(manifest[slug]["title"])
         pictures = list(islice((picture(p) for p in entries if p.get("cover")), 3))
-        rows.append(f"""<a class="post pack" href="/Archive/{slug}/">
+        months = " ".join(sorted({p["date"][:7] for p in entries}))
+        rows.append(f"""<a class="post pack" data-months="{months}" href="/Archive/{slug}/">
 <div class="post-meta"><time>{years(entries)}</time><strong>{len(entries)} 篇</strong></div>
 <div class="summary"><h2>{title} {icon("arrow-right")}</h2></div>
 <div class="samples">{''.join(pictures)}</div></a>""")
@@ -296,7 +298,7 @@ def render_reader(source, path, record=None):
     return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader")
 
 
-def render_legacy(site, archive):
+def render_legacy(site, archive, aliases):
     for entry in archive:
         path = entry["url"]
         relative = unquote(path).strip("/") + "/index.html"
@@ -309,7 +311,7 @@ def render_legacy(site, archive):
         target.parent.mkdir(parents=True, exist_ok=True)
         result = render_reader(source.read_text(encoding="utf-8"), path, entry)
         target.write_text(result, encoding="utf-8")
-        if entry["title"] == "2024 省选游记：穿越迷雾":
-            alias = site / "Archive/2024-provincial-selection/index.html"
-            alias.parent.mkdir(parents=True,exist_ok=True)
-            alias.write_text(result, encoding="utf-8")
+    for alias, original in aliases.items():
+        target = site / alias.strip("/") / "index.html"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((site / original.strip("/") / "index.html").read_bytes())

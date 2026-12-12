@@ -1,4 +1,5 @@
 """Archive membership is independent of an article's URL, format and publication date."""
+import json
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -33,3 +34,52 @@ def assign(post, slug, manifest):
         post.update(pack=slug, packTitle=spec["title"])
         if spec.get("about") == post["url"]:
             post["packAbout"] = True
+
+
+def _data_file(path):
+    root = Path(__file__).resolve().parent
+    resolved = (root / path).resolve()
+    if resolved.suffix != ".json" or not resolved.is_relative_to(root):
+        raise ValueError(f"归档数据应为 homepage 下的 JSON 文件 — {path}")
+    return json.loads(resolved.read_text(encoding="utf8"))
+
+
+def snapshots(manifest):
+    """Attach imported metadata once so search, Atlas and selection all agree."""
+    records, aliases = [], {}
+    seen = set()
+    for slug, spec in manifest.items():
+        if not spec.get("snapshot"):
+            continue
+        prefix = f"/Archive/{slug}"
+        if not (Path("content/Archive") / slug).is_dir():
+            raise ValueError(f"缺少快照目录 content/Archive/{slug}")
+        topics = _data_file(spec["taxonomy"]) if spec.get("taxonomy") else {}
+        thumbnails = spec.get("thumbnails")
+        if thumbnails and not re.fullmatch("[a-z0-9-]+", thumbnails):
+            raise ValueError(f"缩略图目录名有误 — {slug}")
+        local = set()
+        for entry in _data_file(spec["snapshot"]):
+            url = unquote(entry["url"])
+            path = url.removeprefix(prefix)
+            if (not url.startswith(prefix + "/") or not path.endswith("/") or url in seen
+                    or any(part in ("", ".", "..") for part in path.strip("/").split("/"))
+                    or any(c in path for c in "\\?#:")):
+                raise ValueError(f"快照路径无效或重复 — {url}")
+            seen.add(url)
+            local.add(path)
+            assign(entry, slug, manifest)
+            if path in topics:
+                entry["category"], entry["tags"] = topics[path]
+            cover = entry.setdefault("cover", "")
+            if thumbnails and cover:
+                thumb = thumbnails + "/" + Path(cover).name + ".webp"
+                if (Path(__file__).parent / "atlas" / thumb).is_file():
+                    entry["thumb"] = thumb
+            records.append(entry)
+        for alias, path in spec.get("aliases", {}).items():
+            if (not re.fullmatch(r"/Archive/[a-z0-9-]+/", alias) or alias.split("/")[2] in manifest
+                    or alias in aliases or path not in local):
+                raise ValueError(f"存档别名冲突或找不到原文 — {alias}")
+            aliases[alias] = prefix + path
+    return records, aliases

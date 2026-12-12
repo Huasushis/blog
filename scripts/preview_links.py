@@ -1,10 +1,14 @@
 """Write direct article preview links for the author and connected AI tools."""
 import json
 import os
+import sys
 import re
 import subprocess
 from pathlib import Path
 from urllib.parse import unquote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from site_settings import ORIGIN
 
 
 def changed_files(event, branch):
@@ -25,7 +29,7 @@ def changed_files(event, branch):
 
 def article_links(posts, changed, env):
     if env.get("GITHUB_REF_NAME") in {"main", "master"}:
-        base = "https://huasushis.net"
+        base = ORIGIN
     else:
         base = (env.get("BRANCH_PREVIEW_URL") or env["PREVIEW_URL"]).rstrip("/")
     links = []

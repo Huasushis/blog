@@ -99,7 +99,8 @@ def sources():
 
 def check():
     from homepage import archives
-    archives.load()
+    manifest, _ = archives.load()
+    archives.snapshots(manifest)
     count = 0
     for source in sources():
         data, _ = metadata(source)

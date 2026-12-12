@@ -25,7 +25,7 @@ for html, expected in [
 
 with tempfile.TemporaryDirectory(prefix="blog-check-") as folder:
     root=Path(folder)
-    for name in ("build.py","publishing.py","authoring.py","typst_backend.py","config.typ"):
+    for name in ("build.py","publishing.py","authoring.py","typst_backend.py","config.typ","site_settings.py"):
         shutil.copy2(original/name,root/name)
     for name in ("tufted-lib","homepage","assets","examples"):
         shutil.copytree(original/name,root/name,ignore=shutil.ignore_patterns("__pycache__"))
@@ -190,3 +190,38 @@ $$
     assert not result.exists() and not (site/"Blog/handwritten/index.html").exists()
     assert "second-marker-changed" not in (site/"search.json").read_text(encoding="utf-8")
     print("Verified both new commands, draft isolation, compiler cache and nested read() dependency")
+
+    # A renamed historical pack on another host, without the original site or its thumbnails.
+    import re
+    cfg = root/"config.typ"
+    cfg.write_text(re.sub(r'website-url: "[^"]+"', 'website-url: "https://example.org/"',
+                          cfg.read_text(encoding="utf-8")), encoding="utf-8")
+    old = root/"content/Archive/early/2019/Study"
+    old.mkdir(parents=True)
+    (old/"index.html").write_text('<article><div class="article-content"><p>Original text.</p></div></article>')
+    (root/"homepage/example.json").write_text(json.dumps([
+        dict(title="Renamed article", section="Archive", category="Old",
+             url="/Archive/early/2019/Study/", text="Original text.", date="2019-02-01T10:20:00+08:00")
+    ]))
+    (root/"homepage/topics.json").write_text(json.dumps({"/2019/Study/": ["Math", ["Geometry"]]}))
+    with (root/"homepage/archives.yaml").open("a",encoding="utf-8") as stream:
+        stream.write("""
+early:
+  title: Early
+  snapshot: example.json
+  taxonomy: topics.json
+  aliases:
+    /Archive/original/: /2019/Study/
+""")
+    cli("build", "-f")
+    record = site/"Archive/early/2019/Study/index.html"
+    assert record.read_bytes() == (site/"Archive/original/index.html").read_bytes()
+    item = next(p for p in json.loads((site/"search.json").read_text(encoding="utf-8")) if p["section"]=="Archive")
+    assert item["tags"] == ["Geometry"] and item["category"] == "Math"
+    assert item["description"] == "Original text." and item["pack"] == "early"
+    assert not (site/"Topics/Atlas/thumbs").exists()
+    for path in ["index.html", "Archive/early/index.html", "Topics/Atlas/index.html", "Muse/test-typst/index.html"]:
+        page = BeautifulSoup((site/path).read_text(encoding="utf-8"), "html.parser")
+        assert page.select_one('link[rel="canonical"]')["href"].startswith("https://example.org/")
+        assert page.select_one(".brand").get_text(strip=True) == "example.org"
+    print("Verified an independent archive snapshot, aliases, taxonomy and configurable site origin")

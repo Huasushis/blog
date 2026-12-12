@@ -36,7 +36,10 @@
   const filters = [...document.querySelectorAll("button[data-year]")];
   function filter() {
     if (location.pathname === "/Archive/" && /^#\d{4}(-\d{2})?$/.test(location.hash)) {
-      location.replace("/Archive/high-school/" + location.hash);
+      const period = location.hash.slice(1);
+      const packs = [...document.querySelectorAll(".pack[data-months]")].filter(a =>
+        a.dataset.months.split(" ").some(month => month.startsWith(period)));
+      if (packs.length === 1) location.replace(packs[0].pathname + location.hash);
       return;
     }
     if (!filters.length) return;

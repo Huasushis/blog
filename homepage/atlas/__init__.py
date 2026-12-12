@@ -5,13 +5,10 @@ import math
 from pathlib import Path
 import re
 import shutil
-from urllib.parse import unquote
 
 from homepage import page, icon
 
 HERE = Path(__file__).parent
-# Restored from category links and article:tag in the 127 original Hexo posts.
-TAXONOMY = json.loads((HERE / "taxonomy.json").read_text(encoding="utf8"))
 SECTIONS = {"Blog": "文章", "Muse": "Muse", "Archive": "归档"}
 
 
@@ -117,16 +114,12 @@ def catalog_rows(catalog):
         if post.get("draft") or post.get("packAbout"):
             continue
         kind, tags = post["category"], post.get("tags", [])
-        if post["url"].startswith("/Archive/high-school/"):
-            key = unquote(post["url"]).removeprefix("/Archive/high-school")
-            kind, tags = TAXONOMY.get(key, (kind, tags))
         text = " ".join(post.get("text", "").split())
         cover = post.get("cover") or ""
-        thumb = "thumbs/" + Path(cover).name + ".webp" if cover.startswith("/Archive/high-school/") else ""
         rows.append(dict(title=post["title"], date=post["date"][:10], section=post["packTitle"] + "归档" if post.get("pack") else SECTIONS[post["section"]],
                          url=post["url"], tags=tags, kind=kind, size=len(re.sub(r"\s+", "", text)),
                          excerpt=(post.get("description") or text)[:160], cover=cover,
-                         thumb=thumb if thumb and (HERE / thumb).is_file() else cover))
+                         thumb=post.get("thumb") or cover))
         bodies.append(text)
     similarities(rows, bodies)
     return rows
@@ -137,7 +130,8 @@ def render_atlas(site, catalog):
     dest.mkdir(parents=True, exist_ok=True)
     for name in ("atlas.css", "atlas-map.js", "atlas.js", "reader.webp"):
         shutil.copyfile(HERE / name, dest / name)
-    shutil.copytree(HERE / "thumbs", dest / "thumbs", dirs_exist_ok=True)
+    for folder in {Path(p["thumb"]).parent for p in catalog if p.get("thumb")}:
+        shutil.copytree(HERE / folder, dest / folder, dirs_exist_ok=True)
     rows = catalog_rows(catalog)
     if not rows:
         empty = page("主题", "/Topics/Atlas/", "<h1>主题</h1>", '<a class="action" href="/Topics/">按分类</a>')

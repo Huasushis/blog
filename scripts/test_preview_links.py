@@ -7,6 +7,9 @@ import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from site_settings import ORIGIN
+
 script = Path(__file__).with_name("preview_links.py").resolve()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
@@ -53,7 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert links(picture) == ["- [乐理](https://draft-one.example/Muse/music/)"]
     typst = commit("content/Muse/music/index.typ", "= 乐理")
     assert links(metadata, alias="") == ["- [乐理](https://single-build.example/Muse/music/)"]
-    assert links(metadata, "main") == ["- [乐理](https://huasushis.net/Muse/music/)"]
+    assert links(metadata, "main") == [f"- [乐理]({ORIGIN}/Muse/music/)"]
     commit("README.md", "no posts")
     assert links(typst) == []
     print("Stable single-article URLs verified for first push, revisions, assets, Typst and publication.")

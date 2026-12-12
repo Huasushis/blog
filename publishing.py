@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from site_settings import ORIGIN
 from homepage import archives
 from homepage import render_indexes, render_reader, render_legacy
 from authoring import cover_path, metadata, sources, stamp, validate
@@ -64,7 +65,7 @@ def document(title, body, description="", path="/"):
     title, description = escape(title), escape(description)
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>{title}</title><meta name="description" content="{description}">
-<link rel="canonical" href="https://huasushis.net{path}"></head>
+<link rel="canonical" href="{ORIGIN}{path}"></head>
 <body><main class="reading-page">{body}</main></body></html>"""
 
 
@@ -146,11 +147,8 @@ def finalize(site):
     if about.is_file():
         about.write_text(render_reader(about.read_text(encoding="utf-8"), "/About/"), encoding="utf-8")
     posts.sort(key=lambda p: (p["pinned"],stamp(p["date"]),p["url"]),reverse=True)
-    archive_path = Path("homepage/archived-posts.json")
-    archive = json.loads(archive_path.read_text(encoding="utf-8")) if archive_path.exists() and Path("content/Archive/high-school").exists() else []
-    for item in archive:
-        archives.assign(item, "high-school", manifest)
-    render_legacy(site,archive)
+    archive, aliases = archives.snapshots(manifest)
+    render_legacy(site, archive, aliases)
     catalog = posts + archive
     (site/"search.json").write_text(json.dumps(catalog,ensure_ascii=False),encoding="utf-8")
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")

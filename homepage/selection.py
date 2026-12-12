@@ -25,7 +25,7 @@ def heat(post, daily, cutoff):
     return math.log1p(count) * (.25 + .75 * 2 ** (-age / 180))
 
 
-def pick(articles, daily, history, today, taxonomy):
+def pick(articles, daily, history, today):
     cutoff = monday(today)
     week = cutoff.isoformat()
     recent = {k: v for k, v in history.items()
@@ -36,10 +36,6 @@ def pick(articles, daily, history, today, taxonomy):
     size = min(2, len(pool), len(articles) // 3)
     current = {identity(p): p for p in pool}
     chosen = [current[k] for k in history.get(week, []) if k in current][:size]
-
-    def subject(p):
-        path = unquote(p["url"]).removeprefix("/Archive/high-school")
-        return taxonomy.get(path, (p.get("category"),))[0]
 
     def rotation(p):
         return hashlib.sha256((week + p["url"]).encode()).hexdigest()
@@ -54,7 +50,7 @@ def pick(articles, daily, history, today, taxonomy):
         else:
             first = chosen[0]
             def rank(p):
-                return (p["date"][:10] != first["date"][:10], subject(p) != subject(first),
+                return (p["date"][:10] != first["date"][:10], p.get("category") != first.get("category"),
                         p.get("pack") != first.get("pack"), rotation(p))
         chosen.append(max(fresh, key=rank))
     recent[week] = [identity(p) for p in chosen]
@@ -62,10 +58,13 @@ def pick(articles, daily, history, today, taxonomy):
 
 
 def weekly(site, articles):
-    from .atlas import TAXONOMY
     source = Path(".build-cache/weekly.json")
     data = json.loads(source.read_text(encoding="utf8")) if source.is_file() else {}
     selected, history = pick(articles, data.get("views", {}), data.get("history", {}),
-                             datetime.now(CST).date(), TAXONOMY)
+                             datetime.now(CST).date())
+    if data.get("views"):
+        matched = [p for p in articles if not p.get("draft") and not p.get("packAbout")
+                   and unquote(p["url"]) in data["views"]]
+        print("Article aggregates available" if matched else "No matching published articles in analytics")
     (site / "featured.json").write_text(json.dumps(history), encoding="utf8")
     return selected

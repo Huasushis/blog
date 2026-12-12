@@ -23,7 +23,7 @@
   author: "@Huasushis",
   /// 网站描述。用于 SEO 搜索引擎摘要和社交媒体分享预览。（可选）
   description: "Huasushis's Personal Website, Powered by Typst",
-  /// 站点的根 URL (例如 "https://example.com")。用于生成 Canonical URL 元数据。（可选）
+  /// 站点的根 URL (例如 "https://example.com")。用于站内链接、RSS、在线预览与统计主机名。
   website-url: "https://huasushis.net/",
   /// 网站的默认语言，例如 "zh" 或 "en"，默认为 "zh"。
   lang: "zh",
