@@ -4,13 +4,21 @@ function articleMap(rows) {
   const n=rows.length
   const points=new Map(),edges=[],links=new Map()
   if(!n)return {points,edges,links}
-  const height=Math.max(1,Math.round(Math.sqrt(n*.91)))
+  // Cut staggered rows from an ellipse to keep more room at the periphery.
+  const height=Math.max(1,Math.round(Math.sqrt(n*1.08)))
+  const widths=Array.from({length:height},(_,i)=>Math.sqrt(1-((i+.5)*2/height-1)**2))
+  const mass=widths.reduce((a,b)=>a+b,0)
+  let offset=0
   const sorted=rows.slice().sort((a,b)=>a.plane[1]-b.plane[1]||a.id-b.id)
   for(let i=0;i<height;i++){
-    const band=sorted.slice(Math.round(i*n/height),Math.round((i+1)*n/height))
+    const stop=offset+widths[i]*n/mass
+    const band=sorted.slice(Math.round(offset),Math.round(stop))
+    offset=stop
     band.sort((a,b)=>a.plane[0]-b.plane[0]||a.id-b.id)
     band.forEach((r,j)=>{
-      points.set(r.id,{x:j-(band.length-1)/2+(i%2 ? .21 : -.21),y:i-(height-1)/2})
+      const jitter=Math.sin((r.id+1)*17.4)
+      points.set(r.id,{x:j-(band.length-1)/2+(i%2 ? .21 : -.21)+.034*jitter,
+                       y:i-(height-1)/2+.04*Math.cos(r.id*7.6)})
       links.set(r.id,[])
     })
   }

@@ -85,7 +85,7 @@
 #article .read {font-weight:650;color:var(--berry);display:inline-block;line-height:44px}
 .article-tags {display:flex;flex-wrap:wrap}
 .article-tags button {font-size:.82rem;padding:2px 6px;color:var(--muted)}
-#preview .reader {width:min(98%,25svh,260px);height:auto;align-self:flex-end;margin:auto -8px 0 0;pointer-events:none}
+#preview .reader {width:min(calc(100% + 3.55vw),32svh,332px);max-width:none;height:auto;align-self:flex-end;margin:auto -1.76vw 0 0;pointer-events:none}
 #picker {width:min(465px,96vw)}
 #pick {padding:12px 21px 22px}
 #pick p {font-size:.93rem;margin-bottom:13px}
@@ -98,7 +98,7 @@
 #pick .hit {display:flex;text-align:left;width:100%;justify-content:start;gap:12px;white-space:normal;padding:8px 0;border:0;border-bottom:1px solid var(--edge);border-radius:0}
 .hit img {width:68px;flex:none;aspect-ratio:3/2;object-fit:cover}
 .hit time {color:var(--muted);display:block;font: .8rem var(--mono)}
-@media (min-width:901px) and (max-height:820px) {#preview{margin:12px 0} #article {margin:8px 0} #article p{-webkit-line-clamp:4;margin:10px 0} #preview .reader{width:18svh}}
+@media (min-width:901px) and (max-height:820px) {#preview{margin:12px 0} #article {margin:8px 0} #article p{-webkit-line-clamp:4;margin:10px 0} #preview .reader{width:min(23svh,calc(100% + 3.55vw))}}
 @media (max-width:1099px) {#stage{height:max(475px,calc(100svh - 171px))}}
 @media(max-width:900px) {
  .atlas #atlas {display:block}
@@ -170,10 +170,28 @@
  #controls:has(#walk:not([hidden])) #count {display:none}
 }
 @media(max-width:410px) {
- #controls:has(#walk:not([hidden])) #tiles span {display:none}
+ #controls:has(#walk:not([hidden])) #tiles span {display:inline}
  #controls #walk {font-size:12px;gap:1px}
 }
 @media(max-width:365px){
  #controls button {min-width:33px}
  #controls #walk span {display:none}
+}
+
+#stage .plate.drop-here {outline:3px solid var(--berry)}
+#stage .plate.is-held {opacity:.78!important}
+#controls #spread{gap:4px}
+@media(max-width:540px){
+ #controls #count {display:none}
+ #controls #spread {gap:1px;font-size:12px}
+ #controls #tiles {gap:1px;font-size:12px}
+}
+@media(max-width:410px){
+ #controls button {min-width:34px}
+ #controls #tiles svg,#controls #spread svg {display:none}
+}
+@media(max-width:365px){
+ #controls button {min-width:31px;padding:0 3px}
+ #controls #walk span {display:inline}
+ #controls #walk svg {display:none}
 }

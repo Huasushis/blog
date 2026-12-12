@@ -92,8 +92,15 @@ let walkTimer=0,historyIDs=[]
 const mapSize=()=>mobile?Math.min(W*.486,222):clamp(Math.min(W*.215,H*.34),164,290)
 const pitch=()=>({x:mapSize()*zoom*1.23,y:mapSize()*zoom*1.08})
 function focusMap(id,smooth=false){
-  const p=atlasMap?.points.get(id)
-  if(!p)return
+  const pos=atlasMap?.points.get(id)
+  if(!pos)return
+  const step=pitch(),card=mapSize()*zoom*1.1
+  const bias=(n,span,size,cell)=>{
+    const room=clamp((span-size)/2-17,0,span*.285)
+    const edge=clamp(n/(Math.sqrt(atlasMap.points.size)*.39),-1,1)
+    return n-edge*room/cell
+  }
+  const p={x:bias(pos.x,W,card,step.x),y:bias(pos.y,H-(lastCut()?78:0),card*.88,step.y)}
   if(!smooth||reduce.matches){cam={...p};travel=null}
   else travel={from:{...cam},to:p,start:performance.now()}
   request()
@@ -120,6 +127,7 @@ function switchMap(){
   $("tiles").querySelector("span").textContent=flat?"坐标":"平铺"
   $("tiles").title=flat?"回到坐标轴":"平铺 · 按内容相似度展开"
   $("walk").hidden=!flat
+  $("spread").hidden=flat
   $("zoom").title=$("zoom").ariaLabel=flat?"总览 / 原大":"缩放到原大"
   request()
 }
@@ -186,8 +194,103 @@ function mapPlan(){
   return out
 }
 
+// In the loose axis layout positions follow the data, with local collision
+// offsets. Manual offsets are in photo widths relative to real intercepts.
+// The order of a stack runs bottom to top. Hidden members survive filtering.
+let spread=false,manual=[],pinOrder=0
+const placements=new Map()
+const spiral=[{x:0,y:0}]
+for(let radius=1;radius<=12;radius++){
+  for(let x=-radius;x<=radius;x++)for(let y=-radius;y<=radius;y++){
+    if(Math.max(Math.abs(x),Math.abs(y))===radius)spiral.push({x,y})
+  }
+}
+spiral.sort((a,b)=>a.x*a.x+a.y*a.y*1.04-b.x*b.x-b.y*b.y*1.04)
+function setSpread(on){
+  spread=on
+  clearBrush()
+  $("spread").setAttribute("aria-pressed",on)
+  $("spread").title=on?"回到按坐标合摞":"沿坐标散开 · 拖到一起可以叠放"
+  request()
+}
+$("spread").onclick=()=>setSpread(!spread)
+function loosePlan(terms,base){
+  const w=base*(level==="print"?(mobile ? .77:.74):1)
+  const rim=clamp(w*.024,2,8),font=clamp(w*.073,12,19)
+  const h=(w-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
+  const gap=mobile?13:23,dx=w+gap,dy=h+gap
+  const occupied=new Map(),groups=new Map(),sets=new Map()
+  for(const ids of manual)for(const id of ids)sets.set(id,ids)
+  for(const r of rowsInView){
+    const ids=sets.get(r.id)||[r.id]
+    if(!groups.has(ids))groups.set(ids,[])
+    groups.get(ids).push(r)
+  }
+  const cards=[]
+  for(const [ids,items] of groups){
+    items.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id))
+    const r=items.find(r=>r.id===chosen)||items.at(-1)
+    const anchor=items[0],pin=placements.get(anchor.id)
+    const pos=project(terms,anchor)
+    const tx=pos.x+w*(pin?.x??.28),ty=pos.y+w*(pin?.y??.13)
+    cards.push({r,items,selected:r.id===chosen,w,h,rim,font,tx,ty,rank:pin?.order||0})
+  }
+  cards.sort((a,b)=>b.rank-a.rank||a.items[0].id-b.items[0].id)
+  const visible=[]
+  for(const card of cards){
+    // All positions translate together. Panning never changes tie breaks.
+    for(const p of spiral){
+      const x=card.tx+p.x*dx,y=card.ty+p.y*dy
+      const col=Math.floor(x/dx),row=Math.floor(y/dy)
+      let blocked=false
+      for(let i=col-1;i<=col+1&&!blocked;i++)for(let j=row-1;j<=row+1;j++){
+        const q=occupied.get(i+","+j)
+        if(q&&Math.abs(q.tx-x)<dx-.01&&Math.abs(q.ty-y)<dy-.01){blocked=true;break}
+      }
+      if(blocked)continue
+      occupied.set(col+","+row,card)
+      card.tx=x;card.ty=y;break
+    }
+    if(card.tx+w/2<=O.x+(mobile?14:21)||card.tx-w/2>=W||card.ty+h/2<=O.y+23||card.ty-h/2>=H)beyond.push(card)
+    else visible.push(card)
+  }
+  return visible
+}
+function planAround(r){
+  beyond=[]
+  const all=loosePlan(basis(axis("x"),axis("y")).terms,baseWidth())
+  return [...all,...beyond].find(c=>c.r===r)
+}
+function dropCandidate(p){
+  return active.find(q=>q!==p&&Math.abs(q.tx-p.x)<q.w*.42&&Math.abs(q.ty-p.y)<q.h*.42)
+}
+function pinHere(id,x,y,w){
+  const pos=project(basis(axes.x,axes.y).terms,rows[id])
+  placements.set(id,{x:(x-pos.x)/w,y:(y-pos.y)/w,order:++pinOrder})
+}
+function dropPrint(p){
+  const target=dropCandidate(p),id=p.r.id
+  const old=manual.find(ids=>ids.includes(id))
+  if(old){
+    old.splice(old.indexOf(id),1)
+    const below=p.items.find(r=>r.id!==id)
+    if(below)pinHere(below.id,p.tx,p.ty,p.w)
+    if(old.length<2)manual=manual.filter(ids=>ids!==old)
+  }
+  if(target){
+    let stack=manual.find(ids=>ids.includes(target.r.id))
+    if(!stack){stack=[target.r.id];manual.push(stack)}
+    stack.push(id)
+    pinHere(target.items[0].id,target.tx,target.ty,target.w)
+    placements.delete(id)
+  }else pinHere(id,p.x,p.y,p.w)
+  select(p.r)
+}
+
 function reset() {
   if(flat)switchMap()
+  placements.clear();manual=[];pinOrder=0
+  if(spread)setSpread(false)
   stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
   stacks.y=mobile?["kind","tag"]:["kind"]
   zoom=1;level="print";chosen=lastViewed=initial.id;filters={};pending=null;lastTurn=null
@@ -290,7 +393,16 @@ function center(r){
 function select(r,reveal=false){
   if(!r)return
   chosen=lastViewed=r.id
-  if(reveal){if(flat)focusMap(r.id);else center(r)}
+  if(reveal){
+    if(flat)focusMap(r.id)
+    else {
+      center(r)
+      if(spread){
+        const c=planAround(r)
+        if(c)moveBasis((O.x+W)*.5-c.tx,(O.y+H)*.5-c.ty)
+      }
+    }
+  }
   preview();request()
 }
 function deselect(){
@@ -398,6 +510,7 @@ $("help").onclick=()=>{
     ["筛选切片","从轴线内侧的刻度拖出一段，推到左上角斜轴，或点圆心固定。不同维度同时生效，换轴后保留。"],
     ["取回切片","把上方的条件拖回画布，或点一下解除。拉斜轴末端可取回最后一层。拖回顶端松手会保留原来的条件。"],
     ["读文章","点照片预览，再点一次或点空白处取消。拖照片会牵动近邻。灰线连接相关文章，沿边缘箭头可找回画面外的文章。相框角上的数字可以展开整摞。位置按第一枚标签排列，筛选查所有标签。"],
+    ["散开","保留坐标和切片，每篇文章独立占位。把一张照片拖到另一张上合摞，拖走顶张可拆开。拖至空处可调整相对位置。手动摆放只保留在当前页面，复位清除。"],
     ["平铺","按文章内容排在同一平面，每篇独立占位。灰色实线表示关联，虚线连接相邻的区域。点缩放百分比可总览全图，再点回到原大。"],
     ["漫游","开启后沿连线随机移到下一篇，约七秒一步。手动操作或离开页面会暂停。"],
     ["键盘","方向键平移，+ 和 − 缩放，0 复位，/ 查找。Tab 移到轴签按回车选择，按空格交换方向。"]
@@ -664,6 +777,7 @@ function plan(){
   const w=baseWidth(),groups=new Map()
   const {terms,bins}=basis(axes.x,axes.y)
   stage.dataset.dimensions=uniq(terms.filter(a=>a.weight>.005).map(a=>a.key)).join(" ")
+  if(spread)return loosePlan(terms,w)
   const steps=bins.map(a=>bucket(a.key,a.d,w,a.u))
   for(const r of rowsInView) {
     const key=bins.map(({key:k},i)=>Math.floor((r.v[k]-(k==="time"?initial.time+1:0))/steps[i])).join("/")
@@ -790,7 +904,7 @@ function updatePhotos(){
       el.style.setProperty("--title",px(g.font))
     }
     if(g.r.cover) {
-      const src=g.w>212?g.r.cover:g.r.thumb
+      const src=g.w>212 || (g.selected && g.w>160)?g.r.cover:g.r.thumb
       if(p.src!==src){p.cover.src=src;p.src=src}
     }
     el.toggleAttribute("data-selected",p.selected)
@@ -950,7 +1064,7 @@ function tick(time) {
   for(const p of active){
     if(p!==dragPhoto) {
       let tx=p.tx,ty=p.ty
-      if(dragPhoto) {
+      if(dragPhoto && (!spread||flat)) {
         const ngh=dragPhoto.neighbors.find(e=>e.node===p)
         if(ngh){
           const factor=clamp(ngh.weight*.95,.09,.42)
@@ -1063,6 +1177,7 @@ function pair(){
 }
 function clearGrab(){
   dragPhoto?.el.classList.remove("is-held")
+  for(const q of active)q.el.classList.remove("drop-here")
   dragPhoto=null
   stage.classList.remove("pulling","taking")
   $("tokens").querySelector(".held")?.classList.remove("held")
@@ -1160,7 +1275,11 @@ function change(e){
     pan(p.x-g.last.x,p.y-g.last.y,g.type==="scroll"?g.d:null)
   }else if(g.type==="photo"){
     dragPhoto.x=g.pos.x+dx;dragPhoto.y=g.pos.y+dy
-    if(overDepth(p))hint("松手取消拖动")
+    if(spread&&!flat){
+      const target=dropCandidate(dragPhoto)
+      for(const q of active)q.el.classList.toggle("drop-here",q===target)
+      hint(overDepth(p)?"松手取消拖动":target?"松手叠放":dragPhoto.items.length>1?"松手拆开":"")
+    }else if(overDepth(p))hint("松手取消拖动")
     else hint("")
     invalidate()
   }else if(g.type==="rotate"){
@@ -1218,7 +1337,9 @@ function finish(e){
     clearBrush();clearGrab();request();return
   }
   if(!g.moved)tap(g,e)
-  else if(g.type==="rotate"){
+  else if(g.type==="photo"&&spread&&!flat&&!overDepth(p)){
+    dropPrint(g.obj)
+  }else if(g.type==="rotate"){
     const target=snapDir(fields[g.k].float.angle)
     if(target)dock(g.d,target)
   }else if(g.type==="unpin"){

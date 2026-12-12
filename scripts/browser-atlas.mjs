@@ -241,6 +241,34 @@ export async function atlasReview(instance, label, visit, result) {
     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false})
     await reset()
   }
+  await tap("#spread");await shot("spread")
+  await verifyDirections()
+  assert.equal(await $(".plate.piled").count(),0)
+  const pair=await page.evaluate(()=>{
+    const stage=document.getElementById("stage").getBoundingClientRect()
+    return [...document.querySelectorAll(".plate:not(.departing)")].map(p=>{
+      const b=p.getBoundingClientRect()
+      return {x:b.x+b.width/2,y:b.y+b.height/2}
+    }).filter(p=>p.x>stage.left+90&&p.y>stage.top+106&&p.x<stage.right-30&&p.y<stage.bottom-25)
+  })
+  assert(pair.length>=2,"need two visible prints for manual stacking")
+  const [source,dest]=pair
+  if(mobile){
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5})
+    await touch("touchStart",[source]);await touch("touchMove",[dest]);await touch("touchEnd")
+  }else await drag(source,dest)
+  await shot("manual-pile")
+  assert.equal(await $(".plate.piled").count(),1)
+  assert.equal(await $(".plate.piled .members").textContent(),"2")
+  const stack=await center(".plate.piled")
+  if(mobile){
+    await touch("touchStart",[stack]);await touch("touchMove",[source]);await touch("touchEnd")
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false})
+  }else await drag(stack,source)
+  await wait()
+  assert.equal(await $(".plate.piled").count(),0,"dragging away should peel off the top")
+  await verifyDirections()
+  await reset()
   await tap("#tiles");await shot("map")
   assert.equal(await $("#tiles").getAttribute("aria-pressed"),"true")
   assert.equal(await $(".plate.piled").count(),0)
@@ -269,6 +297,6 @@ export async function atlasReview(instance, label, visit, result) {
   const after=await sample(instance,"after",true)
   const rest=await idle(instance,2600)
   result.atlas={mem,after,rest}
-  result.checks.push("three-axis projection and continuous snap, connected flat map and interruptible walk, toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
+  result.checks.push("manual stacking and peeling, three-axis projection and continuous snap, connected flat map and interruptible walk, toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
   if(mobile)result.checks.push("two-pointer touchscreen pinch, touch axis drag")
 }
