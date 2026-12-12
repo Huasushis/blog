@@ -13,6 +13,8 @@ destination=Path("content/Archive/high-school")
 destination.mkdir(parents=True,exist_ok=True)
 prefix="/Archive/high-school"
 records=[]
+sources=json.loads(Path("content/Archive/assets/remote/sources.json").read_text(encoding="utf-8"))
+mirrors={url:"/Archive/assets/remote/"+name for name,url in sources.items()}
 for directory in ("img","images","assets","pdf"):
     if (source/directory).exists():
         shutil.copytree(source/directory,destination/directory,dirs_exist_ok=True)
@@ -27,8 +29,8 @@ for page in pages:
     url=prefix+"/"+quote(relative.parent.as_posix())+"/"
     published=soup.select_one('meta[property="article:published_time"]')
     date=published["content"] if published else "2024-01-01"
-    cover_tag=soup.select_one('meta[property="og:image"]')
-    cover=cover_tag.get("content","") if cover_tag else ""
+    cover_tag=soup.select_one("img.object-cover") if relative.parts[0] != "about" else None
+    cover=(cover_tag.get("data-src") or cover_tag.get("src","")) if cover_tag else ""
     for tag in body.select("script"):
         tag.decompose()
     for frame in body.select("iframe"):
@@ -46,6 +48,9 @@ for page in pages:
             if attr.startswith("on"): del tag[attr]
         for attr in ("href","src","data-src","poster"):
             val=tag.get(attr,"")
+            if val in mirrors:
+                tag[attr]=mirrors[val]
+                continue
             if val == "oi-wiki.org":
                 val = "https://oi-wiki.org/"
                 tag[attr] = val
@@ -62,7 +67,9 @@ for page in pages:
                 tag[attr]=urlunsplit(("", "",prefix+"/"+quote(local,safe="/%"),parts.query,parts.fragment))
         if tag.name=="svg" and "viewbox" in tag.attrs:
             tag["viewBox"]=tag.attrs.pop("viewbox")
-    if cover:
+    if cover in mirrors:
+        cover=mirrors[cover]
+    elif cover:
         parts=urlsplit(cover)
         if parts.netloc in {"huasushis.vercel.app","blog.huasushis.cn","huasushis.github.io"} or not parts.netloc:
             local=unquote(parts.path).lstrip("/")

@@ -13,27 +13,68 @@ async function review(label, viewport) {
     const { page } = instance
     const checkResources = await isolateReadingResources(page, site.origin)
     result.chromium = instance.browser.version()
-    const visit = async (path) => { await page.goto(site.origin + path); await ready(page); await pause(200) }
-    await visit("/")
-    await page.locator(".recent a").first().waitFor()
-    await screenshot(page, `blog-home-${label}`)
-    await noPageOverflow(page)
-    assert.equal(await page.locator(".plate").isVisible(), label === "desktop")
-    assert.equal(await page.locator(".plate > a").getAttribute("href"), "/Archive/2024-provincial-selection/")
-    if (label === "desktop") {
-      assert.equal(await page.locator('nav[aria-label="主导航"]').evaluate((nav) => getComputedStyle(nav).fontSize), "16px")
-      const image = await page.locator(".plate img").evaluate((img) => ({ w: img.clientWidth, h: img.clientHeight, nw: img.naturalWidth, nh: img.naturalHeight }))
-      assert(image.nw > 0 && Math.abs(image.w / image.h - image.nw / image.nh) < 0.02)
+    let nav
+    const checkShell = async () => {
+      await ready(page)
+      await pause(210)
+      await noPageOverflow(page)
+      assert.equal(await page.locator("header.top").count(), 1)
+      const signature = await page.evaluate(() => ({
+        links: [...document.querySelectorAll("#menu a")].map(a => [a.pathname,a.textContent]),
+        font:getComputedStyle(document.body).fontFamily,
+        height:document.querySelector(".top").offsetHeight,
+        size:getComputedStyle(document.querySelector("#menu")).fontSize,
+      }))
+      nav ??= signature
+      assert.deepEqual(signature, nav)
+      if (label === "desktop") assert(parseFloat(nav.size) >= 17)
+      assert.equal(await page.locator("#menu a .icon").count(), nav.links.length)
     }
-    await page.locator('[data-library="search"]').click()
-    await page.getByRole("searchbox").fill("省选")
-    assert(await page.locator("#hits li:not([hidden])").count() > 0)
-    await screenshot(page, `blog-home-search-${label}`)
-    await page.getByRole("button", { name: "清除搜索" }).click()
-    assert.equal(await page.getByRole("searchbox").inputValue(), "")
-    await page.locator("#close").click()
-    result.checks.push("homepage layout, uncropped desktop cover, title search")
-    await visit("/Search/")
+    const visit = async path => { await page.goto(site.origin + path); await checkShell() }
+    await visit("/")
+    await page.locator(".post.Blog").first().waitFor()
+    await screenshot(page, 'blog-home-' + label)
+    assert.equal(await page.locator(".post.Blog").first().getAttribute("href"), article)
+    const image = await page.locator(".shelf img").first().evaluate(img => ({
+      fit:getComputedStyle(img).objectFit, ok:img.naturalWidth>0, title:img.closest("a").innerText
+    }))
+    assert(image.ok && image.fit === "contain" && image.title.includes("省选游记"))
+    await page.locator('[data-turn="1"]').click()
+    await page.waitForFunction(() => document.querySelector("#shelf").scrollLeft > 24)
+    await pause(600)
+    await page.locator('[data-turn="-1"]').click()
+    await page.waitForFunction(() => document.querySelector("#shelf").scrollLeft < 2)
+    await page.locator("#theme").click()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark")
+    await pause(500)
+    await screenshot(page, 'blog-night-' + label)
+    await page.locator("#theme").click()
+    if (label === "mobile") {
+      await page.locator("#menu-toggle").click()
+      await screenshot(page,"blog-menu-mobile")
+    }
+    await page.locator('#menu a[href="/Archive/"]').click()
+    await checkShell()
+    await screenshot(page, "blog-grid-" + label)
+    assert.equal(await page.locator(".grid .album").count(),127)
+    assert.equal(await page.locator(".grid .album img").count(),126)
+    await page.locator('button[data-year="2023"]').click()
+    await page.waitForFunction(() => !document.querySelector('.grid [data-year="2024"]:not([hidden])'))
+    await page.locator('button[data-year="2024"]').click()
+    await page.locator(".grid .album:visible").first().click()
+    await checkShell()
+    assert.match(await page.locator("h1").first().textContent(),/省选游记/)
+    await page.locator("article img.original").click()
+    await page.locator("dialog[open] img").waitFor()
+    await page.keyboard.press("Escape")
+    for(const route of ["Blog","Muse","About","Archive/high-school/about","Muse/2026-03-04-breakfastchange"]){
+      await visit("/"+route+"/")
+      await screenshot(page, "blog-"+route.split("/").join("-")+"-"+label)
+      if (route === "About") assert(await page.locator('a[href^="mailto:"]').first().isVisible())
+    }
+    result.checks.push("shared header, night palette, mobile menu, shelf, 126 matching covers, archive filters, opening the article and image, About and both indexes")
+    await page.locator('.tools a[href="/Search/"]').click()
+    await checkShell()
     await page.locator("#query").fill("CUDA")
     await page.locator("#scope").selectOption("Blog")
     await page.locator(`#search-results a[href="${article}"]`).waitFor()
@@ -65,6 +106,7 @@ async function review(label, viewport) {
     await noPageOverflow(page)
     result.checks.push("both original archived PDF embeds retain valid local PDF attachments")
     await visit(article)
+    await screenshot(page,"blog-article-"+label)
     assert.equal(await page.locator("table").count(), await page.locator(".table-scroll table").count())
     assert(await page.locator(".table-scroll").count() > 0)
     await page.locator(".table-scroll").first().scrollIntoViewIfNeeded()
@@ -111,7 +153,7 @@ async function review(label, viewport) {
     result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
     result.resources = await checkResources()
     assert(result.resources.loaded.includes("/assets/vendor/mathjax/es5/tex-svg.js"))
-    assert(result.resources.loaded.includes("/assets/vendor/tufte/tufte.min.css"))
+    assert(result.resources.loaded.includes("/assets/site.css"))
     result.checks.push("same-origin styles, fonts, icons and math with external reading resources blocked")
     assert.deepEqual(instance.errors, [])
     result.passed = true

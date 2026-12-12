@@ -7,8 +7,9 @@
   dialog.className = "note-dialog";
   dialog.setAttribute("aria-label", "脚注与图片预览");
   const close = document.createElement("button");
+  close.setAttribute("aria-label", "关闭");
   close.className = "ui-close";
-  close.innerHTML = '关闭<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
+  close.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
   const dialogHead = document.createElement("div");
   dialogHead.className = "dialog-head";
   const noteTitle = document.createElement("h2");
@@ -39,10 +40,11 @@
     if (!matchMedia("(min-width:1200px)").matches) return;
     let bottom = 0;
     const top = article.getBoundingClientRect().top;
-    for (const {reference,note} of notes) {
-      const y = Math.max(reference.getBoundingClientRect().top - top, bottom + 12);
+    const positions = notes.map(({reference,note}) => [reference.getBoundingClientRect().top - top, note.offsetHeight]);
+    for (const [i,{note}] of notes.entries()) {
+      const y = Math.max(positions[i][0], bottom + 12);
       note.style.setProperty("--note-top", y + "px");
-      bottom = y + note.offsetHeight;
+      bottom = y + positions[i][1];
     }
     article.style.setProperty("--notes-height", bottom + "px");
   }
@@ -62,7 +64,7 @@
     tools.className = "reading-tools";
     const toc = document.createElement("details");
     const label = document.createElement("summary");
-    label.textContent = "目录";
+    label.innerHTML = '<i class="icon" style="--svg:url(/assets/icons/list.svg)" aria-hidden="true"></i>目录<i class="icon" style="--svg:url(/assets/icons/chevron-down.svg)" aria-hidden="true"></i>';
     const list = document.createElement("ol");
     headings.forEach((heading, i) => {
       heading.id ||= "section-" + i;
@@ -74,17 +76,17 @@
       list.append(item);
     });
     toc.append(label,list);
-    const search = document.createElement("a");
-    search.href="/Search/"; search.innerHTML='<span class="ui-icon ui-icon-search" aria-hidden="true"></span>搜索';
-    tools.append(toc,search);
+    tools.append(toc);
     article.prepend(tools);
     toc.addEventListener("toggle",placeNotes);
   }
+  if (notes.length) new ResizeObserver(placeNotes).observe(article.querySelector("section") || article);
   window.addEventListener("resize",placeNotes);
   window.addEventListener("load",placeNotes);
   document.fonts.ready.then(placeNotes);
   for (const image of article.querySelectorAll("img")) {
     image.addEventListener("load", placeNotes);
+    if (image.closest("a")) continue;
     image.addEventListener("click", () => {
       noteTitle.textContent = "图片";
       const full = image.cloneNode();
@@ -92,36 +94,5 @@
       noteContent.replaceChildren(full);
       dialog.showModal();
     });
-  }
-  const query = document.querySelector("#query");
-  if (query) {
-    query.type = "text";
-    query.setAttribute("role", "searchbox");
-    const wrapper = document.createElement("span");
-    wrapper.className = "ui-query";
-    query.before(wrapper);
-    wrapper.append(query);
-    const clear = document.createElement("button");
-    clear.className = "ui-clear";
-    clear.setAttribute("aria-label", "清除搜索");
-    clear.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
-    clear.addEventListener("click", () => { query.value=""; query.dispatchEvent(new Event("input")); query.focus(); });
-    wrapper.append(clear);
-    const status=document.querySelector("#search-status"),list=document.querySelector("#search-results");
-    const scope=document.querySelector("#scope");
-    let catalog=[];
-    function search() {
-      const terms=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const hits=catalog.filter(p=>(!scope.value||p.section===scope.value)&&terms.every(t=>(p.title+" "+p.description+" "+p.text).toLowerCase().includes(t)));
-      list.replaceChildren();
-      for(const p of hits.slice(0,100)){
-        const li=document.createElement("li"),a=document.createElement("a"),small=document.createElement("p");
-        a.href=p.url;a.textContent=p.title;small.textContent=p.date.slice(0,10)+" · "+p.section;
-        li.append(a,small);list.append(li);
-      }
-      status.textContent=hits.length+" 篇";
-    }
-    fetch("/search.json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{catalog=data;search()}).catch(()=>status.textContent="搜索索引加载失败，请刷新重试。");
-    query.addEventListener("input",search);scope.addEventListener("change",search);
   }
 })();

@@ -47,7 +47,6 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
-from homepage import render_homepage
 import publishing
 
 # ============================================================================
@@ -570,7 +569,6 @@ def build_html(force: bool = False) -> bool:
 
     if not stats.has_failures:
         publishing.finalize(SITE_DIR)
-        render_homepage(SITE_DIR, extract_post_metadata)
     print(f"✅ HTML 构建完成。{stats.format_summary()}")
     return not stats.has_failures
 
@@ -666,6 +664,9 @@ def copy_content_assets(force: bool = False) -> bool:
             # 跳过以下划线开头的路径
             relative_path = item.relative_to(CONTENT_DIR)
             if any(part.startswith("_") for part in relative_path.parts):
+                continue
+            # Archive HTML is normalized through the shared layout in finalize().
+            if relative_path.parts[0] == "Archive" and item.name == "index.html":
                 continue
             if not publishing.asset_visible(item):
                 continue

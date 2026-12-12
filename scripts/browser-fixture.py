@@ -42,3 +42,6 @@ title: Markdown 排版验收（仅 CI）
 [^second]: 这是一条更长的旁注。它与第一条旁注不应相互遮盖；在手机上点击引用后，应完整出现在可关闭的弹窗中。
 """, encoding="utf-8")
     build_markdown(root / "_site")
+    from homepage import render_reader
+    output = root / "_site/BrowserCheck/index.html"
+    output.write_text(render_reader(output.read_text(encoding="utf-8"), "/BrowserCheck/"), encoding="utf-8")
