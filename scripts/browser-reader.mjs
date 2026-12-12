@@ -75,6 +75,9 @@ export async function reviewPhoto({page, cdp}, source, label, name) {
 export async function reviewNote(page, ref, label, {shot, scroll} = {}) {
   const hash=await ref.getAttribute("href"), origin=await ref.getAttribute("id")
   const target=page.locator(hash)
+  const links=target.locator('a[href^="http"]')
+  const urls=()=>links.evaluateAll(items=>items.map(a=>a.getAttribute("href")))
+  const original=await target.textContent(), originalUrls=await urls()
   await ref.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest"}))
   await pause(100)
   const start=await page.evaluate(()=>scrollY)
@@ -102,6 +105,13 @@ export async function reviewNote(page, ref, label, {shot, scroll} = {}) {
     const rect=await sheet.boundingBox()
     assert(Math.abs(rect.y+rect.height-page.viewportSize().height)<1 && rect.x===0)
     assert(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    assert.deepEqual(await urls(), originalUrls)
+    if (shot || scroll) {
+      assert(originalUrls.length>0)
+      assert(await links.evaluateAll(items=>items.every(a=>
+        a.firstChild.textContent===a.host.replace(/^www\./i,"")+" ↗" &&
+        a.querySelector("small")?.textContent===a.pathname+a.search+a.hash)))
+    } else assert.equal(await target.textContent(),original,"Keep prose and named links intact")
     if(shot) await screenshot(page,"blog-footnote-mobile")
     if (shot) await sheet.locator("button").click()
     else if (scroll) {
@@ -113,6 +123,8 @@ export async function reviewNote(page, ref, label, {shot, scroll} = {}) {
     await page.locator(".note-sheet").waitFor({state:"detached"})
     assert(await ref.evaluate(el=>el===document.activeElement))
     assert.equal(await target.isVisible(),false)
+    assert.equal(await target.textContent(),original)
+    assert.deepEqual(await urls(),originalUrls)
     assert(Math.abs((await page.evaluate(()=>scrollY))-start)<3,"Sheet moved the article")
   }
   await noPageOverflow(page)

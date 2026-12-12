@@ -4,6 +4,38 @@
   const notes = [];
   // Keep the published fragments usable with or without the reader script.
   const wide = matchMedia("(min-width:1200px)");
+  // Only bare URL lists get a compact presentation. Keep prose, named links
+  // and the desktop DOM intact, including any listeners on the original nodes.
+  function compactSources(note) {
+    const original = [...note.childNodes];
+    const back = note.querySelector(":scope > .footnote-back");
+    const sources = [];
+    function isSource(node) {
+      if (node === back) return true;
+      if (node.nodeType === Node.TEXT_NODE) return /^[\s,;，；、]*$/.test(node.data);
+      if (node.nodeName === "BR") return true;
+      if (node.nodeName === "P") return [...node.childNodes].every(isSource);
+      if (node.nodeName !== "A" || !/^https?:$/.test(node.protocol) || node.childElementCount) return false;
+      const url = node.getAttribute("href");
+      const label = node.textContent.trim();
+      if (label !== url && label !== "<" + url + ">") return false;
+      sources.push(node);
+      return true;
+    }
+    if (!back || !original.every(isSource) || !sources.length) return;
+    const rows = sources.map(link => {
+      const row = link.cloneNode(false);
+      row.classList.add("note-source");
+      row.title = link.href;
+      row.textContent = link.host.replace(/^www\./i, "") + " ↗";
+      const path = document.createElement("small");
+      path.textContent = link.pathname + link.search + link.hash;
+      row.append(path);
+      return row;
+    });
+    note.replaceChildren(back, ...rows);
+    return () => note.replaceChildren(...original);
+  }
   function showMobileNote(reference, note) {
     const sheet = document.createElement("dialog");
     sheet.className = "note-sheet";
@@ -13,6 +45,7 @@
     close.setAttribute("aria-label", "关闭脚注");
     close.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
     const slot = document.createComment("note");
+    const restore = compactSources(note);
     const dismiss = () => sheet.close();
     close.addEventListener("click", dismiss);
     sheet.addEventListener("click", event => {
@@ -24,6 +57,7 @@
     });
     sheet.addEventListener("close", () => {
       wide.removeEventListener("change", dismiss);
+      restore?.();
       slot.replaceWith(note);
       sheet.remove();
       reference.removeAttribute("aria-expanded");

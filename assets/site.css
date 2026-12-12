@@ -253,6 +253,8 @@ html:has(.photo-view[open], .note-sheet[open]) { overflow:hidden }
 }
 .note-sheet .footnote-back { position:absolute; top:8px; left:0; display:grid; place-items:center; width:44px; height:44px; font-size:.95em }
 .note-sheet .footnote-back+p { margin-top:0 }
+article .note-sheet a.note-source { display:block; line-height:1.45; text-decoration:none; padding-bottom:7px }
+.note-source small { display:block; color:var(--muted); font:.8rem/1.5 var(--mono) }
 .note-sheet .marginnote>:last-child { margin-bottom:0 }
 @media (min-width:1200px) {
   .has-sidenotes { max-width:none }
