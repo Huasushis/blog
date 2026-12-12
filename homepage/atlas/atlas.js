@@ -115,7 +115,7 @@ function switchMap(){
   clearBrush()
   if(!flat){
     originView={zoom,level,chosen}
-    flat=true;zoom=1;level="print"
+    flat=true;zoom=mobile ? .78 : 1;level="print"
     mapUpdate()
   }else{
     flat=false
@@ -166,14 +166,14 @@ window.addEventListener("pagehide",stopWalk)
 function interrupt(){if(walkTimer||travel)stopWalk()}
 document.addEventListener("pointerdown",e=>{if(!e.target.closest("#walk"))interrupt()},true)
 function frameMap(){
-  if(zoom<.98){
+  if(zoom<.62){
     phaseAt(1)
     focusMap(chosen<0?lastViewed:chosen)
   }else if(atlasMap.points.size){
     const list=[...atlasMap.points.values()]
     const width=Math.max(...list.map(p=>Math.abs(p.x)))*2+1.18
     const height=Math.max(...list.map(p=>Math.abs(p.y)))*2+1.18
-    phaseAt(Math.min(.96,W/(width*mapSize()*1.23),(H-(lastCut()?78:0))/(height*mapSize()*1.08)))
+    phaseAt(Math.min(.6,W/(width*mapSize()*1.23),(H-(lastCut()?78:0))/(height*mapSize()*1.08)))
     cam={x:0,y:0}
   }
   request()
@@ -904,7 +904,9 @@ function updatePhotos(){
       el.style.setProperty("--title",px(g.font))
     }
     if(g.r.cover) {
-      const src=g.w>212 || (g.selected && g.w>160)?g.r.cover:g.r.thumb
+      // A trip through the whole map must not decode every full-size original.
+      const full=g.selected?g.w>160:g.w>305&&!travel
+      const src=full?g.r.cover:g.r.thumb
       if(p.src!==src){p.cover.src=src;p.src=src}
     }
     el.toggleAttribute("data-selected",p.selected)
@@ -940,11 +942,14 @@ function updatePhotos(){
   }
   if(flat) {
     connections=[]
+    const outside=new Map(beyond.map(g=>[g.r.id,{x:g.tx,y:g.ty}]))
     for(const p of active)p.neighbors=[]
     for(const e of atlasMap.edges){
       const p=nodes.get(e.a),q=nodes.get(e.b)
+      if(!p&&!q)continue
+      // Continue the thread to the frame edge when its far end is culled.
+      connections.push([p||outside.get(e.a),q||outside.get(e.b),!e.similarity])
       if(!p||!q)continue
-      connections.push([p,q,!e.similarity])
       const weight=.15+.28*e.similarity
       p.neighbors.push({node:q,weight});q.neighbors.push({node:p,weight})
     }
@@ -1126,20 +1131,11 @@ function zoomAt(p,factor,direction){
     moveBasis((p.x-O.x)*(1-zoom/old),(p.y-O.y)*(1-zoom/old))
     request();return
   }
-  const targets=[direction]
-  const fixes=targets.map(d=>{
-    const a=axis(d),k=a.key
-    const coord=along(a,p)
-    return {k,d,coord,value:valueAt(k,d,coord)}
-  })
-  {
-    const f=fields[current(direction)]
-    f.power=clamp(f.power*factor,.025,12)
-  }
-  for(const {k,d,coord,value} of fixes){
-    fields[k].start=value-coord/unit(k,d)
-    bound(k,d)
-  }
+  const a=axis(direction),k=a.key,f=fields[k],coord=along(a,p)
+  const value=valueAt(k,direction,coord)
+  f.power=clamp(f.power*factor,.025,12)
+  f.start=value-coord/unit(k,direction)
+  bound(k,direction)
   request()
 }
 function pan(byX,byY,only){
@@ -1150,11 +1146,9 @@ function pan(byX,byY,only){
     request();return
   }
   if(!only){moveBasis(byX,byY);request();return}
-  for(const d of [only]){
-    const a=axis(d),k=a.key
-    fields[k].start-=(byX*a.dx+byY*a.dy)/unit(k,d)
-    bound(k,d)
-  }
+  const a=axis(only),k=a.key
+  fields[k].start-=(byX*a.dx+byY*a.dy)/unit(k,only)
+  bound(k,only)
   request()
 }
 const centerPoint=()=>flat?{x:W/2,y:(H+(lastCut()?78:0))/2}:{x:(O.x+W)/2,y:(O.y+H)/2}

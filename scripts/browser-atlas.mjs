@@ -272,6 +272,7 @@ export async function atlasReview(instance, label, visit, result) {
   await tap("#tiles");await shot("map")
   assert.equal(await $("#tiles").getAttribute("aria-pressed"),"true")
   assert.equal(await $(".plate.piled").count(),0)
+  assert(await $('[data-links="related"] path').count()>0,"missing visible or off-screen threads")
   await tap("#zoom");await shot("overview")
   assert.equal(await $(".plate:not(.departing)").count(),129)
   const graph=await page.evaluate(()=>{
@@ -289,6 +290,8 @@ export async function atlasReview(instance, label, visit, result) {
   })
   assert.equal(graph[2],129)
   result.map=graph
+  const overviewEdges=await $('[data-links="related"] path').count()
+  assert.equal(overviewEdges,graph[1],"edge drawing differs from the walk graph")
   await tap("#zoom");await wait()
   const old=await $(sel).getAttribute("data-id")
   await tap("#walk")
