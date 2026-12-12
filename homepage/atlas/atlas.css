@@ -131,3 +131,7 @@
   #filter {margin-right:auto}
   #tokens button {min-height:32px}
 }
+
+#article h2 span {display:inline-block}
+@media(min-width:901px) {#preview h2 span {display:block}}
+#stage.pulling #readout {bottom:auto;top:4px;left:auto;right:12px;translate:0 0}

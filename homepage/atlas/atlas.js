@@ -136,7 +136,7 @@ function refresh(){
   $("tokens").replaceChildren()
   for(const [k,v] of Object.entries(filters)) {
     const label=summary(k,v)
-    $("tokens").append(button((label.length>20?names[k]+" · "+v.length:label)+" ×",()=>{delete filters[k];refresh()},"取消 "+label))
+    $("tokens").append(button((lists[k]&&label.length>20?names[k]+" · "+v.length:label)+" ×",()=>{delete filters[k];refresh()},"取消 "+label))
   }
   preview(); request()
 }
@@ -150,7 +150,7 @@ function preview(){
   const a=make("a")
   const h=make("h2")
   const colon=r.title.indexOf("：")
-  if(colon>0 && colon<12)h.append(r.title.slice(0,colon+1),make("wbr"),r.title.slice(colon+1))
+  if(colon>0 && colon<12)h.append(make("span",r.title.slice(0,colon+1)),make("span",r.title.slice(colon+1)))
   else h.textContent=r.title
   a.href=r.url;a.append(h)
   const read=make("a","阅读全文 ↗","read")
@@ -225,6 +225,8 @@ function filterDialog(first="kind"){
     pick.append(make("h3",names[k]))
     if(lists[k]){
       const options=make("div")
+      options.dataset.field=k
+      options.role="group";options.ariaLabel=names[k]
       for(const v of lists[k]){
         const b=button(v,()=>{
           const set=new Set(staged[k])
@@ -374,6 +376,7 @@ function drawAxes(){
     const a=axes[d],stack=stacks[d]
     for(let i=stack.length-1;i>0;i--){
       const p=parked(d)
+      p.dx=Math.cos(p.angle);p.dy=Math.sin(p.angle)
       const show=i===1 && fields[a.key].float && (dist(a,O)>32 || Math.abs(a.angle-(d==="x"?0:HALF))>.19)
       out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},!show,show)
     }
@@ -511,6 +514,14 @@ function plan(){
     const h=(size-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
     if(level==="print"){
       // Leave a little room at the start of a ruler for the tethers.
+      // A related object can drift partway towards the focus. It must
+      // still be readable and its coordinates stay on the original rails.
+      const related=rows[chosen]?.near.find(([id])=>id===r.id)
+      if(related && !mobile && !selected && !handoff){
+        const amount=clamp(related[1]*3,0,.34)
+        const delta=at(ky,"y",rows[chosen].v[ky])-dy
+        ty+=clamp(amount*delta,-w*.26,w*.26)
+      }
       tx+=w*(mobile ? .29 : .34)
       ty+=w*(mobile ? .15 : .05)
       if(selected){
