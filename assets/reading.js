@@ -2,39 +2,105 @@
   const article = document.querySelector("article, .reading-page");
   if (!article) return;
   const notes = [];
-  const seenNotes = new Set();
-  const dialog = document.createElement("dialog");
-  dialog.className = "note-dialog";
-  dialog.setAttribute("aria-label", "脚注与图片预览");
-  const close = document.createElement("button");
-  close.setAttribute("aria-label", "关闭");
-  close.className = "ui-close";
-  close.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
-  const dialogHead = document.createElement("div");
-  dialogHead.className = "dialog-head";
-  const noteTitle = document.createElement("h2");
-  noteTitle.textContent = "脚注";
-  dialogHead.append(noteTitle, close);
-  const noteContent = document.createElement("div");
-  noteContent.className = "note-content";
-  dialog.append(dialogHead, noteContent);
-  document.body.append(dialog);
-  close.addEventListener("click", () => dialog.close());
+  // Keep the published fragments usable with or without the reader script.
+  const wide = matchMedia("(min-width:1200px)");
+  function showMobileNote(reference, note) {
+    const sheet = document.createElement("dialog");
+    sheet.className = "note-sheet";
+    sheet.setAttribute("aria-label", reference.getAttribute("aria-label"));
+    const close = document.createElement("button");
+    close.className = "ui-close";
+    close.setAttribute("aria-label", "关闭脚注");
+    close.innerHTML = '<span class="ui-icon ui-icon-close" aria-hidden="true"></span>';
+    const slot = document.createComment("note");
+    const dismiss = () => sheet.close();
+    close.addEventListener("click", dismiss);
+    sheet.addEventListener("click", event => {
+      if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) dismiss();
+      if (event.target.closest(".footnote-back")) {
+        event.preventDefault();
+        dismiss();
+      }
+    });
+    sheet.addEventListener("close", () => {
+      wide.removeEventListener("change", dismiss);
+      slot.replaceWith(note);
+      sheet.remove();
+      reference.removeAttribute("aria-expanded");
+      reference.focus({preventScroll:true});
+      if (wide.matches) placeNotes();
+    }, {once:true});
+    wide.addEventListener("change", dismiss);
+    reference.setAttribute("aria-expanded", "true");
+    note.replaceWith(slot);
+    sheet.append(close, note);
+    article.append(sheet);
+    sheet.showModal();
+  }
+  const destinations = new Set();
+  let lit, timer;
+  function reveal(target) {
+    if (lit) lit.classList.remove("note-highlight");
+    clearTimeout(timer);
+    lit = target;
+    target.classList.add("note-highlight");
+    timer = setTimeout(() => target.classList.remove("note-highlight"), 1900);
+    target.focus({preventScroll: true});
+    const box = target.getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    // Do not move the paragraph if its sidenote is already in view.
+    // Jump across long articles without animating through every screen.
+    const visible = box.top >= margin && box.bottom <= innerHeight - 12;
+    const block = box.height > innerHeight - margin - 24 ? "start" : visible ? "nearest" : "center";
+    target.scrollIntoView({block, inline: "nearest", behavior: "instant"});
+  }
+
   for (const reference of article.querySelectorAll(".footnote-ref-link")) {
     const note = document.getElementById(reference.hash.slice(1));
     if (!note?.classList.contains("marginnote")) continue;
-    if (!seenNotes.has(note)) {
-      article.append(note);
-      notes.push({reference, note});
-      seenNotes.add(note);
-    }
-    reference.addEventListener("click", event => {
+    destinations.add(reference);
+    if (destinations.has(note)) continue;
+    destinations.add(note);
+    note.tabIndex = -1;
+    if (note.parentElement !== article) article.append(note);
+    notes.push({reference, note});
+  }
+  if (destinations.size) {
+    const destination = hash => {
+      const target = document.getElementById(hash.slice(1));
+      return destinations.has(target) ? target : null;
+    };
+    article.addEventListener("click", event => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest(".footnote-ref-link, .footnote-back");
+      if (!link) return;
+      const target = destination(link.hash);
+      if (!target) return;
       event.preventDefault();
-      noteTitle.textContent = "脚注 " + reference.textContent.replace(/[\[\]]/g, "").split(":")[0];
-      noteContent.replaceChildren(...Array.from(note.childNodes).map(n => n.cloneNode(true)));
-      for (const element of noteContent.querySelectorAll("[id]")) element.removeAttribute("id");
-      dialog.showModal();
+      // A repeated note should return to the reference the reader actually used.
+      if (link.matches(".footnote-ref-link")) {
+        const back = target.querySelector(".footnote-back");
+        if (back) back.hash = link.id;
+        if (!wide.matches) return showMobileNote(link, target);
+      }
+      if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+      reveal(target);
     });
+    const followHash = () => {
+      const target = destination(location.hash);
+      if (!target) return;
+      if (!wide.matches && target.matches(".marginnote")) {
+        const ref = notes.find(item => item.note === target).reference;
+        reveal(ref);
+        showMobileNote(ref, target);
+      } else reveal(target);
+    };
+    window.addEventListener("hashchange", followHash);
+    window.addEventListener("load", () => {
+      if (!location.hash || article.querySelector(".note-sheet[open]")) return;
+      placeNotes();
+      followHash();
+    }, {once: true});
   }
   // Unnumbered Typst margin notes keep their inline position on small screens.
   // Their preceding anchors retain the author’s placement in the desktop margin.
@@ -46,7 +112,7 @@
   }
   notes.sort((a,b) => a.reference.compareDocumentPosition(b.reference) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   function placeNotes() {
-    if (!matchMedia("(min-width:1200px)").matches) return;
+    if (!notes.length || !wide.matches) return;
     let bottom = 0;
     const top = article.getBoundingClientRect().top;
     const positions = notes.map(({reference,note}) => [reference.getBoundingClientRect().top - top, note.offsetHeight]);
@@ -93,27 +159,5 @@
   window.addEventListener("resize",placeNotes);
   window.addEventListener("load",placeNotes);
   document.fonts.ready.then(placeNotes);
-  for (const image of article.querySelectorAll("img")) {
-    image.addEventListener("load", placeNotes);
-    if (image.closest("a")) continue;
-    image.tabIndex = 0;
-    image.setAttribute("role","button");
-    image.setAttribute("aria-label", image.alt || "放大图片");
-    image.addEventListener("keydown", e => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        image.click();
-      }
-    });
-    image.addEventListener("click", () => {
-      noteTitle.textContent = "图片";
-      const full = image.cloneNode();
-      full.removeAttribute("id");
-      full.removeAttribute("role");
-      full.removeAttribute("tabindex");
-      full.style.cssText="width:100%;height:auto";
-      noteContent.replaceChildren(full);
-      dialog.showModal();
-    });
-  }
+  article.addEventListener("load", placeNotes, true);
 })();

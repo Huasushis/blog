@@ -1,3 +1,4 @@
+import { reviewPhoto, reviewNote } from "./browser-reader.mjs"
 import { atlasReview } from "./browser-atlas.mjs"
 import assert from "node:assert/strict"
 import { output, startSite, openBrowser, ready, screenshot, noPageOverflow, pause, save, isolateReadingResources } from "./browser-common.mjs"
@@ -160,9 +161,8 @@ async function review(label, viewport) {
     assert.match(await page.locator("h1").first().textContent(),/省选游记/)
     const full=await page.locator("article img.original").evaluate(img=>Math.abs(img.clientWidth/img.clientHeight-img.naturalWidth/img.naturalHeight)<0.015)
     assert(full, "Article cover must keep its natural aspect ratio")
-    await page.locator("article img.original").click()
-    await page.locator("dialog[open] img").waitFor()
-    await page.keyboard.press("Escape")
+    await reviewPhoto(instance,page.locator("article img.original"),label,"blog-photo")
+    result.checks.push("Frameless image fit, zoom and pan with keyboard, mouse or touch, restore focus")
     for(const route of ["Blog","Muse","About","Archive/high-school/about","Muse/2026-03-04-breakfastchange"]){
       await visit("/"+route+"/")
       await screenshot(page, "blog-"+route.split("/").join("-")+"-"+label)
@@ -259,16 +259,21 @@ async function review(label, viewport) {
       await pause(500)
       await screenshot(page, "blog-sidenotes-desktop")
     } else assert.equal(await notes.first().isVisible(), false)
-    await page.locator(".footnote-ref-link").first().click()
-    await page.locator(".note-dialog[open]").waitFor()
-    assert.match(await page.locator(".note-dialog h2").textContent(), /脚注/)
-    const icon = await page.locator(".note-dialog .ui-icon").evaluate((icon) => ({ mask: getComputedStyle(icon).maskImage, width: icon.getBoundingClientRect().width }))
-    assert(icon.mask.includes("/assets/icons/xmark.svg") && icon.width >= 16)
-    const dialog = await page.locator(".note-dialog").boundingBox()
-    assert(dialog.x >= 0 && dialog.x + dialog.width <= viewport.width, JSON.stringify(dialog))
-    await screenshot(page, `blog-footnote-${label}`)
-    await page.locator(".note-dialog button").click()
-    result.checks.push("Typst tables, sidenotes, footnote dialog")
+    await reviewPhoto(instance,page.locator('article img[src^="data:image/svg"]').first(),label,"blog-diagram")
+    await reviewNote(page,page.locator("#fnref-2"),label,true)
+    result.checks.push("Typst tables, wide diagrams, side and mobile notes")
+    // Comparison only in the remote screenshot fixture. No variant code in the site.
+    if(label==="mobile") {
+      await page.evaluate(() => {
+        const ref=document.querySelector("#fnref-2")
+        ref.setAttribute("aria-expanded","true")
+        const note=document.querySelector("#fn-2")
+        note.style.cssText="display:block; border-left:2px solid var(--accent); padding:0 12px; font-size:.92rem; margin:10px 0 20px"
+        ref.closest("p").after(note)
+        ref.scrollIntoView({block:"center"})
+      })
+      await screenshot(page,"blog-footnote-inline-mobile")
+    }
     await visit("/BrowserCheck/")
     assert.equal(await page.locator(".marginnote").count(), 2)
     assert.notEqual(await page.locator("tbody tr").first().evaluate((row) => getComputedStyle(row).fontWeight), "600")
@@ -282,12 +287,7 @@ async function review(label, viewport) {
         notes: [...document.querySelectorAll(".marginnote")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom } }) }))
       assert(layout.notes.every((n, i) => n.left >= layout.content && (!i || n.top >= layout.notes[i - 1].bottom)))
     }
-    await page.locator(".footnote-ref-link").nth(1).click()
-    await page.locator(".note-dialog[open]").waitFor()
-    assert.equal(await page.locator(".note-dialog [id]").count(), 0)
-    await noPageOverflow(page)
-    await page.locator(".note-dialog button").click()
-    result.checks.push("Markdown math, repeated footnotes, unique IDs, side positioning and mobile dialog")
+    result.checks.push("Markdown math, unique IDs and side positioning")
     async function checkNotes(format) {
       const refs=page.locator('article [role=doc-noteref]')
       assert.equal(await page.locator('article [role=doc-footnote]').count(),2)
@@ -323,10 +323,9 @@ async function review(label, viewport) {
       await screenshot(page,"math-dark-"+format+"-"+label)
       await page.locator("#theme").click()
       await pause(230)
-      await refs.nth(1).click()
-      await page.locator(".note-dialog[open]").waitFor()
-      assert((await page.locator(".note-content").innerText()).includes("第一条旁注"))
-      await page.keyboard.press("Escape")
+      await reviewNote(page,refs.nth(1),label)
+      await reviewNote(page,page.locator("article td [role=doc-noteref]"),label)
+      assert((await page.locator("#fn-1").textContent()).includes("第一条旁注"))
     }
     await checkNotes("md")
     await visit("/TypeCheck/")

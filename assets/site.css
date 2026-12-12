@@ -50,7 +50,7 @@ button,input,select { border:0; padding:0; background:none }
 a,button { transition:color .15s,background-color .15s,border-color .15s,transform .15s }
 :is(a,button):active { transform:translateY(1px) }
 .top { background:var(--canvas); position:sticky; top:0; z-index:10 }
-.bar,.brand,.tools,nav,nav a,.tool,.action,.strip,.choices,.field,.byline,.byline a,.byline span,footer,summary,.dialog-head { display:flex; align-items:center; gap:.55em }
+.bar,.brand,.tools,nav,nav a,.tool,.action,.strip,.choices,.field,.byline,.byline a,.byline span,footer,summary { display:flex; align-items:center; gap:.55em }
 .bar { height:var(--header); justify-content:space-between }
 .brand { gap:10px; font:700 16px/1 var(--mono); white-space:nowrap }
 .brand img,.marker { object-fit:contain }
@@ -162,7 +162,6 @@ footer { margin-block:44px 20px; color:var(--muted); font-size:.83rem; gap:10px;
 footer span+span { margin-right:auto }
 .search,.paper { max-width:850px; margin:0 }
 .reader:not(:has(.has-sidenotes)) :is(main,footer) { max-width:850px }
-dialog { background:var(--paper); border:1px solid var(--edge); border-radius:9px; color:var(--ink) }
 .field { padding:5px 10px 5px 16px; border:1px solid var(--edge); background:var(--canvas); border-radius:6px }
 .field:focus-within { border-color:var(--teal) }
 .field input { width:100%; min-width:0 }
@@ -177,15 +176,15 @@ dialog { background:var(--paper); border:1px solid var(--edge); border-radius:9p
 .byline { margin-top:14px; flex-wrap:wrap; justify-content:flex-start; font-size:.92rem; gap:8px 20px; font-weight:500 }
 .byline a { text-decoration:underline; text-underline-offset:.25em }
 .draft-banner { background:#f5dc9a; color:#352811; padding:4px 12px; border-radius:6px }
-article { position:relative; line-height:1.92; overflow-wrap:anywhere; min-height:var(--notes-height,0) }
+article { position:relative; line-height:1.92; overflow-wrap:anywhere }
 article :is(p,ol,ul,figure,blockquote,pre) { margin:1em 0 }
 article :is(h1,h2,h3,h4,h5) { margin:1.3em 0 .6em }
 article :is(h1,h2,h3) { font-size:1.4rem }
 article h4 { font-size:1.15rem }
-article :is(a:not(.headerlink),summary a),.note-content a { color:var(--link); text-decoration:underline; text-underline-offset:.2em }
+article :is(a:not(.headerlink),summary a) { color:var(--link); text-decoration:underline; text-underline-offset:.2em }
 article blockquote,article .marginnote:not([id]) { display:block; background:var(--soft); border-left:4px solid var(--muted); padding:.8em 1.2em; color:var(--muted); border-radius:0 10px 10px 0 }
-article img,article svg,article video,.note-content img { max-width:100%; height:auto }
-article img { cursor:zoom-in }
+article img,article svg,article video { max-width:100%; height:auto }
+article img[role="button"] { cursor:zoom-in; touch-action:manipulation }
 article .marginnote img[src$="-avatar.jpg"] { display:block; width:96px; aspect-ratio:1; border-radius:50%; margin-bottom:10px }
 @media (max-width:1199px) {
   .paper article:has(img[src$="/author-avatar.jpg"]) .marginnote:not([id]) { padding:0; background:none; border:none; color:var(--ink); font-size:.94rem }
@@ -211,7 +210,13 @@ article .marginnote img[src$="/hs-avatar.jpg"] { margin:0 }
 .marginnote p { margin:.35em 0 }
 .footnote-back { color:var(--accent); font:600 .84em var(--mono); vertical-align:super }
 .marginnote .footnote-back+p { display:inline }
-.note-content .footnote-back { display:none }
+.marginnote[id],.footnote-ref-link { scroll-margin-block:12px; transition:background-color .35s,box-shadow .35s }
+article :is(.note-highlight,.footnote-ref-link[aria-expanded="true"]) {
+  color:var(--ink); background:color-mix(in srgb,var(--accent) 16%,var(--paper));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,var(--paper)); transition:none;
+}
+.paper article>.marginnote[id].note-highlight { border-left-color:var(--accent) }
+article .footnote-ref-link:is(.note-highlight,[aria-expanded="true"]) { color:var(--accent) }
 article figure[role=math],article .math.block { display:block; max-width:100%; overflow:auto }
 article figure[role=math]>svg,article .math.block mjx-container>svg { max-width:none }
 .footnote-ref-link { font-weight:650; padding:0 3px; background:var(--soft); border-radius:4px }
@@ -221,15 +226,37 @@ article figure[role=math]>svg,article .math.block mjx-container>svg { max-width:
 .reading-tools ol { max-height:50vh; overflow:auto }
 summary { display:inline-flex; gap:10px; list-style:none }
 summary::-webkit-details-marker { display:none }
-dialog { width:min(620px,92vw); max-height:82dvh; padding:0; overflow-wrap:anywhere }
-dialog:has(.note-content>img:only-child) { width:fit-content; max-width:94vw; max-height:92dvh }
-dialog::backdrop { background:#13203388 }
-.dialog-head { position:sticky; top:0; background:var(--paper); padding:14px 22px; border-bottom:1px solid var(--edge); justify-content:space-between }
-.dialog-head h2 { font-size:1.12rem }
-.note-content { padding:20px 24px }
-.note-content img { max-height:72vh; object-fit:contain }
+/* Keep the original image separate from article styles and its intrinsic frame. */
+html:has(.photo-view[open], .note-sheet[open]) { overflow:hidden }
+.photo-view {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; border:0; padding:0; overflow:clip; background:transparent;
+  touch-action:none; user-select:none; overscroll-behavior:none; cursor:zoom-out;
+}
+.photo-view::backdrop { background:#111114 }
+.photo-view img { position:absolute; top:50%; left:50%; max-width:none; object-fit:contain; -webkit-touch-callout:none }
+.photo-view .ui-close {
+  position:absolute; top:env(safe-area-inset-top,0px); right:env(safe-area-inset-right,0px);
+  width:48px; height:48px; color:white; background:transparent; filter:drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000);
+}
+.photo-view .ui-close:hover { transform:scale(1.1) }
+.note-sheet {
+  position:fixed; inset:auto 0 0; margin:0; width:100%; max-width:none; max-height:55dvh;
+  padding:0 0 env(safe-area-inset-bottom,0px); color:var(--ink); background:var(--paper);
+  border:0; border-top:1px solid var(--edge); overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+.note-sheet::backdrop { background:#11111433 }
+.note-sheet .ui-close { float:right; position:sticky; z-index:1; top:0; width:44px; height:44px; color:var(--muted) }
+.paper article .note-sheet .marginnote[id] {
+  display:block; position:relative; width:auto; padding:16px 46px 18px 44px; border:0;
+  color:var(--ink); font-size:.95rem; line-height:1.65;
+}
+.note-sheet .footnote-back { position:absolute; top:8px; left:0; display:grid; place-items:center; width:44px; height:44px; font-size:.95em }
+.note-sheet .footnote-back+p { margin-top:0 }
+.note-sheet .marginnote>:last-child { margin-bottom:0 }
 @media (min-width:1200px) {
   .has-sidenotes { max-width:none }
+  .has-sidenotes article { min-height:var(--notes-height,0) }
   .has-sidenotes article>section { width:calc(100% - 258px) }
   .margin-anchor { display:inline-block; width:0; height:0 }
   .paper article .marginnote:not([id]) { background:none; border-radius:0 }

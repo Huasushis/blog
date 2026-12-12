@@ -265,7 +265,7 @@ def render_reader(source, path, record=None):
     if record is not None and not record.get("description") and not record.get("packAbout"):
         record["description"] = first_paragraph(area)
     meta = ''.join(map(str, soup.select('head script[src*="/mathjax/"]')))
-    meta += '<script defer src="/assets/reading.js"></script>'
+    meta += '<script defer src="/assets/reading.js"></script><script defer src="/assets/photo.js"></script>'
     mast = ""
     if record:
         title = record["title"]
