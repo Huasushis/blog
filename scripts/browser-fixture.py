@@ -51,7 +51,7 @@ $$
 脚注保持同一个目标。[^second]
 
 [^first]: 第一条旁注，用于检查引用和弹窗。
-[^second]: 这是一条更长的旁注。它与第一条旁注不应相互遮盖；在手机上点击引用后，应完整出现在可关闭的弹窗中。
+[^second]: 这是一条更长的旁注。它与第一条旁注不应相互遮盖；在手机上点击引用后，应能读到这条旁注，关闭后应保持阅读位置。[带标题的链接](https://example.org/note)
 """, encoding="utf-8")
     build_markdown(root / "_site")
     from homepage import render_reader

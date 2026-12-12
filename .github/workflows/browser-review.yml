@@ -1,7 +1,7 @@
 name: Remote browser review
 on:
   push:
-    branches: [codex/site-renovation]
+    branches: [codex/site-renovation, codex/reader-gestures]
     paths: ['scripts/browser-*', '.github/workflows/browser-review.yml', 'assets/**', 'homepage/**', 'publishing.py', 'authoring.py', 'typst_backend.py', 'build.py', 'examples/**', 'scripts/check_markdown.py', 'tufted-lib/**']
   workflow_dispatch:
 permissions:
