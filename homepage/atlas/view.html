@@ -1,56 +1,35 @@
-<div class="atlas-bar">
-  <h1>文章坐标</h1>
-  <div class="views" aria-label="浏览方式">
-    <button data-view="plot" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 6h4v4H8zM15 13h5v4h-5zM7 15h2v2H7z"/></svg>坐标</button>
-    <button data-view="near" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2.5"/><circle cx="20" cy="6" r="2.5"/><circle cx="9" cy="21" r="2"/><path d="m6 7 4 3m4 0 4-3m-7 8-1 4"/></svg>近邻</button>
+<section id="atlas" aria-label="文章坐标">
+  <div class="field-view">
+    <div id="stage" tabindex="0" aria-label="文章画布，方向键平移，加减键缩放，0 复位">
+      <div id="window"><div id="photos"></div></div>
+      <svg id="lines" aria-hidden="true"></svg>
+      <svg id="axes" aria-label="文章坐标轴"></svg>
+      <button id="origin" aria-label="筛选" title="筛选"></button>
+      <div id="readout" hidden></div>
+      <button id="empty" hidden>找回文章</button>
+    </div>
+    <div id="controls">
+      <button id="index" title="按标题查找文章" aria-label="按标题查找文章">@icon(magnifying-glass)<span id="count"></span></button>
+      <button id="filter" title="筛选" aria-label="筛选"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg></button>
+      <span id="tokens"></span>
+      <button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="zoom" aria-label="缩放到原大" title="缩放到原大">100%</button>
+      <button id="plus" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button id="home" aria-label="恢复初始视图" title="恢复初始视图"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg></button>
+      <button id="help" aria-label="操作说明" title="操作说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2M12 17v.15"/></svg></button>
+    </div>
   </div>
-  <div class="filter-search">@icon(magnifying-glass)<input id="seek" type="search" placeholder="标题或标签" aria-label="搜索标题或标签"></div>
-  <button id="how" title="怎样操作" aria-label="怎样操作"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2M12 17v.15"/></svg></button>
-</div>
-<div id="workspace">
-<section class="explorer" aria-label="文章分布">
- <div class="gear" id="gear">
-   <div id="dims" aria-label="将维度拖到横轴、纵轴，或点选"></div>
-   <button id="flip" aria-label="交换横纵轴" title="交换横纵轴"><svg viewBox="0 0 24 24"><path d="M4 8h16l-5-5m5 13H4l5 5"/></svg></button>
-   <button id="filters" aria-label="筛选" title="筛选"><svg viewBox="0 0 24 24"><path d="M2 4h20l-8 9v6l-4 2v-8z"/></svg>筛选</button>
- </div>
- <div id="active" hidden></div>
- <div id="board">
-  <button id="pin" title="固定选区，或打开筛选" aria-label="固定选区，或打开筛选">
-    <svg viewBox="0 0 52 52"><path d="M44 52V27a17 17 0 1 0 -17 17H52"/><circle cx="27" cy="27" r="12"/><circle cx="27" cy="27" r="4"/><path d="M27 15v8m0 8v8M15 27h8m8 0h8"/></svg>
-  </button>
-  <div id="rx" class="rail" data-dir="x" aria-label="横轴"></div>
-  <div id="ry" class="rail" data-dir="y" aria-label="纵轴"></div>
-  <div id="plane" tabindex="0" aria-label="文章画布，拖动平移，方向键移动，加减键缩放">
-    <div id="mesh"></div>
-    <svg id="threads" aria-hidden="true"></svg>
-    <div id="tiles"></div>
-    <div id="notice" hidden></div>
-  </div>
-  <div id="hint" role="status" hidden></div>
- </div>
- <div class="status">
-   <strong id="count" aria-live="polite"></strong>
-   <span id="axisInfo"></span>
-   <button id="back" hidden>@icon(arrow-left) 返回</button>
-   <div id="zoom">
-     <button id="out" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-     <button id="fit" title="显示全部" aria-label="显示全部">100%</button>
-     <button id="in" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
-   </div>
-   <button id="reset" title="重置视图和筛选" aria-label="重置视图和筛选"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 1.2 7"/></svg></button>
- </div>
+  <aside id="preview" aria-label="文章预览">
+    <div class="info"><time id="date"></time><button id="category"></button>
+      <button id="prev" aria-label="上一篇" title="上一篇">@icon(chevron-left)</button>
+      <button id="next" aria-label="下一篇" title="下一篇">@icon(chevron-right)</button>
+    </div>
+    <div id="article" aria-live="polite"></div>
+    <img class="reader" src="reader.webp" width="420" height="420" alt="">
+  </aside>
 </section>
-<aside id="preview" aria-label="文章预览">
- <div class="p-head"><b>预览</b><span id="ordinal"></span>
- <button id="prev" aria-label="上一篇" title="上一篇">@icon(chevron-left)</button>
- <button id="next" aria-label="下一篇" title="下一篇">@icon(chevron-right)</button></div>
- <div id="article"></div>
- <img class="reader" width="420" height="420" src="reader.webp" alt="">
-</aside>
-</div>
 <dialog id="picker" aria-labelledby="pickerTitle">
- <div class="p-head"><h2 id="pickerTitle"></h2><button id="close" aria-label="关闭">@icon(xmark)</button></div>
- <div id="pick"></div>
+  <div class="dialog-head"><h2 id="pickerTitle"></h2><button class="ui-close" id="close" aria-label="关闭">@icon(xmark)</button></div>
+  <div id="pick"></div>
 </dialog>
 <noscript><a href="/Archive/">高中归档</a></noscript>

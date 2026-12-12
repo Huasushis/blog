@@ -1,663 +1,903 @@
+// The two front axes define a projection. Depth slices filter its input,
+// never its coordinate system. All scales and group boundaries use the full corpus.
 (() => {
 "use strict"
-const $ = id => document.getElementById(id)
-const make = (tag, text, css) => {
-  const el = document.createElement(tag)
-  if (text != null) el.textContent = text
-  if (css) el.className = css
+const $=id=>document.getElementById(id)
+const stage=$("stage"), svg=$("axes"), photos=$("photos"), pick=$("pick")
+const rows=JSON.parse($("library").textContent)
+const make=(tag,txt,cls)=>{
+  const el=document.createElement(tag)
+  if(txt!=null)el.textContent=txt
+  if(cls)el.className=cls
   return el
 }
-function button(text, action, title) {
-  const el = make("button", text)
-  el.type = "button"
-  if (title) el.title = el.ariaLabel = title
-  if (action) el.onclick = action
+function button(txt,action,label) {
+  const el=make("button",txt)
+  el.type="button"
+  if(action) el.onclick=action
+  if(label) el.title=el.ariaLabel=label
   return el
 }
-const rows = JSON.parse($("library").textContent)
-const DAY = 86400000
-const day = v => Date.parse(v + "T00:00:00Z") / DAY
-const date = t => new Date(Math.round(t) * DAY).toISOString().slice(0,10)
-const names = {month:"月份",size:"篇幅",kind:"分类",time:"时间",section:"分区"}
-const keys = Object.keys(names)
-const labels = {month:"有文章的月份",size:"正文字符数 · 对数刻度",kind:"原分类",time:"发表日期",section:"分区"}
-const mobile = () => matchMedia("(max-width:700px)").matches
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
-const point = (el, x, y) => { el.style.left = x + "px"; el.style.top = y + "px" }
-const board = $("board"), plane = $("plane"), tiles = $("tiles"), pick = $("pick")
-const unique = a => [...new Set(a)]
-rows.forEach((r,id) => {
-  r.id = id
-  r.time = day(r.date)
-  r.month = r.date.slice(0,7)
-  r.search = [r.title,r.kind,r.section,r.date,...r.tags].join(" ").toLowerCase()
+const uniq=a=>[...new Set(a)]
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+const mix=(a,b,k)=>a+(b-a)*k
+const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5})
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const HALF=Math.PI/2
+const reduce=matchMedia("(prefers-reduced-motion: reduce)")
+const day=t=>Date.parse(t+"T00:00:00Z")/86400000
+const iso=n=>new Date(Math.round(n)*86400000).toISOString().slice(0,10)
+const px=n=>n.toFixed(2)+"px"
+const names={time:"时间",size:"篇幅",kind:"分类",section:"分区",tag:"标签"}
+const colors={time:"berry",size:"gold",kind:"blue",section:"lilac",tag:"green"}
+const ink=k=>"var(--"+colors[k]+")"
+const esc=v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
+const tags=uniq(rows.flatMap(r=>r.tags)).sort((a,b)=>a.localeCompare(b,"zh"))
+const order=(preferred,all)=>uniq([...preferred.filter(t=>all.includes(t)),...all])
+const lists={
+ kind:order(["游记","总结","题解","随笔","笔记"],rows.map(r=>r.kind)),
+ section:order(["高中归档","文章","Muse"],rows.map(r=>r.section)),
+ tag:[...tags,"未标注"]
+}
+rows.forEach((r,id)=>{
+  r.id=id
+  r.time=day(r.date)
+  r.tag=r.tags[0]||"未标注"
+  r.lookup=[r.title,r.date,r.kind,r.section,...r.tags].join(" ").toLowerCase()
+  r.v={time:r.time,size:r.size,kind:lists.kind.indexOf(r.kind),
+       section:lists.section.indexOf(r.section),tag:lists.tag.indexOf(r.tag)}
 })
-const tags = unique(rows.flatMap(r=>r.tags))
-const domains = {}
-for (const k of ["kind","section","month"]) {
-  domains[k] = unique(rows.map(r => r[k]))
-  if(k === "month") domains[k].sort()
+const initial=rows.find(r=>r.title.includes("省选游记")) || rows[0]
+const bounds=Object.fromEntries(Object.keys(names).map(k=>{
+  const a=rows.map(r=>r.v[k])
+  return [k,lists[k]?[0,lists[k].length-1]:[Math.min(...a),Math.max(...a)]]
+}))
+const format=(k,n)=>lists[k]?lists[k][n]??"":k==="time"?iso(n):Math.round(n)+" 字"
+const side=d=>d==="x"?"y":"x"
+const dirs=["x","y"]
+let W,H,mobile,O,tab,axes={},zoom,level,chosen,rowsInView=[],filters={},pending=null
+let active=[],grab=null,swipe=null,focusItem=null,dragPhoto=null
+const stacks={},fields={},nodes=new Map()
+let raf=0,dirty=false,previous=0
+function current(d){return stacks[d][0]}
+function mainLength(d) {
+  const space=(d==="x"?W-O.x:H-O.y)-(mobile?9:27)
+  return space-tab*(stacks[d].length-1)
 }
-const model = {
-  x:"month", y:"size", view:"plot", selected:rows.find(r=>r.title.includes("省选游记"))?.id ?? 0,
-  zoom:1, ox:null, oy:null, filters:{}, history:[]
+function parked(d) {
+  return {...O,angle:d==="x"?0:HALF,length:mainLength(d)}
 }
-let matching = [], scales = {}, groups = [], pile = [], activeTile
-let pending = null, drag = null, frame = 0
-function fit() {model.zoom = 1; model.ox = model.oy = null}
-function refresh(reset=true) {
-  if(reset) fit()
-  pending = null
-  $("pin").classList.remove("hot")
-  hint("")
-  const terms = $("seek").value.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  matching = rows.filter(r => terms.every(w => r.search.includes(w)) &&
-    Object.entries(model.filters).every(([k,v]) => k === "tag" ? v.every(t=>r.tags.includes(t)) :
-      domains[k] ? v.includes(r[k]) : r[k] >= v[0] && r[k] <= v[1]))
-  if (!matching.some(r=>r.id===model.selected)) model.selected = matching[0]?.id ?? -1
-  model.history = model.history.filter(i=>matching.includes(rows[i]))
-  const active = $("active")
-  active.replaceChildren()
-  for (const [k,vals] of Object.entries(model.filters)) {
-    const pieces = domains[k] || k==="tag" ? vals : [vals.map(v=>format(k,v)).join(" – ")]
-    for(const v of pieces) {
-      const title = (k==="tag"?"#":names[k]+" · ")+v
-      const b = button(title+"  ×",()=> {
-        if(pieces === vals && vals.length>1) model.filters[k] = vals.filter(item=>item!==v)
-        else delete model.filters[k]
-        refresh()
-      },"移除 "+title)
-      active.append(b)
+function axis(d) {
+  const key=current(d),raw=fields[key].float||parked(d)
+  return {...raw,key,d,dx:Math.cos(raw.angle),dy:Math.sin(raw.angle)}
+}
+function range(d) {return Math.max(55,mainLength(d)-tab)}
+function baseScale(k,d){
+  const n=range(d)
+  if(k==="time")return n/(mobile&&d==="x"?23:39)
+  if(k==="size")return n/7050
+  return n/(mobile&&d==="x"?1.45:2.72)
+}
+function unit(k,d){return baseScale(k,d)*zoom*fields[k].power}
+function at(k,d,value){return (value-fields[k].start)*unit(k,d)}
+function valueAt(k,d,px){return fields[k].start+px/unit(k,d)}
+function projected(a,u){return {x:a.x+a.dx*u,y:a.y+a.dy*u}}
+function along(a,p){return (p.x-a.x)*a.dx+(p.y-a.y)*a.dy}
+function normal(a,p){return -(p.x-a.x)*a.dy+(p.y-a.y)*a.dx}
+function bound(k,d) {
+  const f=fields[k],u=unit(k,d)
+  f.start=clamp(f.start,bounds[k][0]-range(d)*.9/u,bounds[k][1]-range(d)*.13/u)
+}
+function reset() {
+  stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
+  stacks.y=mobile?["kind","tag"]:["kind"]
+  zoom=1;level="print";chosen=initial.id;filters={};pending=null
+  for(const k in names)fields[k]={power:1,start:k==="time"?initial.time-(mobile?18.5:34):k==="size"?-420:k==="kind"?-1.01:initial.v[k]-.8,float:null}
+  refresh()
+}
+function resize(){
+  const w=stage.clientWidth,h=stage.clientHeight
+  if(w===W && h===H || !w || !h)return
+  const first=!W,oldW=W,oldH=H
+  W=w;H=h;mobile=w<=650
+  O={x:mobile?60:Math.round(clamp(.095*W,83,123)),y:mobile?51:70}
+  tab=mobile?clamp(Math.floor((W-O.x-55)/4),44,60):clamp(Math.floor(W/12),68,86)
+  stage.style.setProperty("--cut-x",px(O.x+(mobile?14:21)))
+  stage.style.setProperty("--cut-y",px(O.y+23))
+  $("origin").style.left=px(O.x-22);$("origin").style.top=px(O.y-22)
+  if(first)reset()
+  else{
+    for(const k in fields) {
+      const f=fields[k].float
+      if(f){f.x*=W/oldW;f.y*=H/oldH;limitAxis(f)}
     }
+    request()
   }
-  active.hidden = !active.childElementCount
-  if(!active.hidden) active.append(button("清空",()=>{model.filters={};refresh()}))
-  $("count").textContent = matching.length + " / " + rows.length + " 篇"
-  draw()
 }
-function format(k,v,short=false) {
-  if(k==="month") return short ? v.slice(2).replace("-", ".") : v
-  if(k==="time") return short ? date(v).slice(2,7).replace("-", ".") : date(v)
-  if(k==="size") return short ? v>=1000 ? (v/1000)+"k" : String(v) : v+" 字"
-  return v
+function limitAxis(a){
+  a.x=clamp(a.x,24,W-24);a.y=clamp(a.y,25,H-25)
+  const dx=Math.cos(a.angle),dy=Math.sin(a.angle)
+  const len=Math.min(Math.abs(dx)<.001?Infinity:((dx>0?W-14:14)-a.x)/dx,
+    Math.abs(dy)<.001?Infinity:((dy>0?H-18:18)-a.y)/dy)
+  a.length=Math.max(tab+30,Math.min(a.nominal,len))
 }
-function hint(text, canPin=false) {
-  $("hint").hidden = !text
-  $("hint").textContent = text
-  $("hint").role = canPin ? "button" : "status"
-  $("hint").tabIndex = canPin ? 0 : -1
+function matches(r,k,v){
+  if(lists[k])return k==="tag"?v.some(t=>r.tags.includes(t)||r.tag===t):v.includes(r[k])
+  return r.v[k]>=v[0] && r.v[k]<=v[1]
 }
-function dialog(title) {
-  pick.replaceChildren()
-  $("pickerTitle").textContent = title
-  if (!$("picker").open) $("picker").showModal()
-  $("picker").scrollTop = 0
+function summary(k,values){
+  return lists[k]?values.join("、"):values.map(n=>format(k,n)).join(" – ")
 }
-function close() {$("picker").close()}
-$("close").onclick = close
-$("picker").onclick = e => {
-  if (e.target !== $("picker")) return
-  const b = e.target.getBoundingClientRect()
-  if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) close()
-}
-$("how").onclick = () => {
-  dialog("怎样读图")
-  for (const [k,v] of [
-    ["换轴","把维度按钮拖到上方或左侧的轴。点有 X 或 Y 的按钮也能换轴。月份只列有文章的月份，时间按日期等距排列。篇幅按正文非空白字符数取对数。"],
-    ["筛选","点刻度可筛选。沿轴拖出一段，再把选区拖到左上滑轮，或点滑轮固定。筛选里也能选多个分类、标签和精确日期。换轴后条件仍保留。"],
-    ["找文章","数字代表叠放的文章数。点同一摞可轮换，预览上方的箭头能翻页。拖动空白处平移，双击放大，按 + 或 − 缩放。"],
-    ["近邻","用标题和正文前 9000 个字符的词频、原标签和分类计算余弦相似度。中心是当前文章，正上方开始按相似度顺时针排列，位置随屏幕宽高调整。只列当前筛选中相近的几篇。"]
-  ]) pick.append(make("h3",k),make("p",v))
-}
-function chooseAxis(dir,k) {
-  if(model[dir]!==k) {
-    const other = dir==="x"?"y":"x"
-    if(model[other]===k) model[other]=model[dir]
-    model[dir]=k
+function refresh(){
+  clearBrush()
+  rowsInView=rows.filter(r=>Object.entries(filters).every(([k,v])=>matches(r,k,v)))
+  if(!rowsInView.includes(rows[chosen]))chosen=rowsInView[0]?.id??-1
+  $("count").textContent=rowsInView.length+" 篇"
+  $("filter").classList.toggle("on",!!Object.keys(filters).length)
+  $("tokens").replaceChildren()
+  for(const [k,v] of Object.entries(filters)) {
+    const label=summary(k,v)
+    $("tokens").append(button((label.length>20?names[k]+" · "+v.length:label)+" ×",()=>{delete filters[k];refresh()},"取消 "+label))
   }
-  model.view="plot"
-  close(); refresh()
+  preview(); request()
 }
-function chooseDimension(k) {
-  const dir = model.x === k ? "x" : model.y === k ? "y" : ""
-  if(dir) {
-    dialog((dir==="x"?"横轴 X":"纵轴 Y")+" · "+names[k])
-    keys.forEach(field=>{
-      const b=button(names[field],()=>chooseAxis(dir,field),labels[field])
-      b.setAttribute("aria-pressed",field===k)
-      pick.append(b)
-    })
-    pick.append(make("p",labels[k]))
-  } else {
-    dialog(names[k]+" · "+labels[k])
-    pick.append(button("用作横轴 X",()=>chooseAxis("x",k)),button("用作纵轴 Y",()=>chooseAxis("y",k)))
+function preview(){
+  const r=rows[chosen],body=$("article")
+  $("prev").disabled=$("next").disabled=rowsInView.length<2
+  $("category").textContent=r?.kind??""
+  $("date").textContent=r?.date.replaceAll("-",".")??""
+  body.replaceChildren()
+  if(!r){body.append(make("p","没有匹配的文章"));return}
+  const a=make("a")
+  a.href=r.url;a.append(make("h2",r.title))
+  const read=make("a","阅读全文 ↗","read")
+  read.href=r.url
+  const taglist=make("div",null,"article-tags")
+  for(const name of r.tags.slice(0,3))taglist.append(button("#"+name,()=>{filters.tag=[name];refresh()}))
+  body.append(a,make("p",r.excerpt),taglist,read)
+}
+function center(r){
+  if(!r)return
+  for(const d of dirs){
+    const k=current(d)
+    fields[k].start=r.v[k]-range(d)*.56/unit(k,d)
   }
-  pick.append(button("筛选"+names[k],()=>filterDialog(k)))
 }
-function filterDialog(first="kind") {
-  dialog("筛选")
-  const staged = JSON.parse(JSON.stringify(model.filters))
-  const apply = button("应用",()=>{model.filters=staged;close();refresh()})
-  apply.className="primary"
-  const options = make("div")
-  pick.append(apply,button("清空",()=>{model.filters={};close();refresh()}),options)
-  for(const k of unique([first,"kind","section","time","month","size","tag"])) {
-    options.append(make("h3",k==="tag"?"标签 · 同时包含":names[k]))
-    if(domains[k] || k==="tag") {
-      const list = make("div")
-      const fill = (q="") => {
-        list.replaceChildren()
-        const values = k==="tag" ? tags.filter(t=>t.toLowerCase().includes(q.toLowerCase())) : domains[k]
-        for(const v of values) {
-          const b=button(v,()=>{
-            const set = new Set(staged[k])
-            if(set.has(v)) set.delete(v); else set.add(v)
-            if(set.size) staged[k]=[...set]; else delete staged[k]
-            b.setAttribute("aria-pressed",set.has(v))
-          })
-          b.setAttribute("aria-pressed",staged[k]?.includes(v) || false)
-          list.append(b)
-        }
-      }
-      if(k==="tag") {
-        const field=make("input")
-        field.type="search";field.placeholder="筛选标签";field.ariaLabel="筛选标签"
-        field.oninput=()=>fill(field.value); options.append(field)
-      }
-      fill();options.append(list)
-    } else {
-      const fmt = v => k==="time" ? date(v) : v
-      const ext = [Math.min(...rows.map(r=>r[k])), Math.max(...rows.map(r=>r[k]))]
-      const pair=make("label")
-      const inputs = ext.map((v,i)=>{
-        const a=make("input")
-        a.type=k==="time"?"date":"number"; a.value=fmt(staged[k]?.[i]??v)
-        a.ariaLabel=names[k]+(i?"上限":"下限")
-        a.onchange=()=>{
-          const vals = inputs.map((el,n)=>el.value===""?ext[n]:k==="time"?day(el.value):Number(el.value))
-          staged[k] = vals.sort((a,b)=>a-b)
-        }
-        return a
+function select(r,reveal=false){
+  if(!r)return
+  chosen=r.id
+  if(reveal)center(r)
+  preview();request()
+}
+function step(n){
+  const list=rowsInView
+  if(list.length)select(list[(list.indexOf(rows[chosen])+list.length+n)%list.length],true)
+}
+$("prev").onclick=()=>step(-1)
+$("next").onclick=()=>step(1)
+$("category").onclick=()=>{if(rows[chosen]){filters.kind=[rows[chosen].kind];refresh()}}
+function dialog(title){
+  $("pickerTitle").textContent=title;pick.replaceChildren()
+  if(!$("picker").open)$("picker").showModal()
+  $("picker").scrollTop=0
+}
+const close=()=>$("picker").close()
+$("close").onclick=close
+$("picker").onclick=e=>{
+  if(e.target!==$("picker"))return
+  const r=e.target.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()
+}
+function index(list=rowsInView,group=false){
+  dialog(group?"同一位置 · "+list.length+" 篇":"查找文章")
+  const field=make("input"),results=make("div")
+  field.id="find";field.type="search";field.placeholder="标题、日期或标签";field.ariaLabel=field.placeholder
+  function fill(){
+    const q=field.value.trim().toLowerCase().split(/\s+/)
+    results.replaceChildren()
+    for(const r of list.filter(r=>q.every(w=>r.lookup.includes(w)))){
+      const b=button("",()=>{
+        close()
+        if(level!=="print"){zoom=1;phase()}
+        select(r,true)
       })
-      pair.append(inputs[0],"—",inputs[1]);options.append(pair)
+      b.className="hit"
+      if(r.thumb){const img=make("img");img.alt="";img.loading="lazy";img.src=r.thumb;b.append(img)}
+      const label=make("span",r.title);label.append(make("time",r.date))
+      b.append(label);results.append(b)
+    }
+    if(!results.children.length)results.append(make("p","没有匹配的文章"))
+  }
+  field.oninput=fill;pick.append(field,results);fill();field.focus()
+}
+$("index").onclick=()=>index()
+function filterDialog(first="kind"){
+  dialog("筛选")
+  const staged=JSON.parse(JSON.stringify(filters))
+  const apply=button("应用",()=>{filters=staged;close();refresh()})
+  apply.className="primary"
+  pick.append(apply,button("清空",()=>{filters={};close();refresh()}))
+  for(const k of uniq([first,"time","kind","section","size","tag"])){
+    pick.append(make("h3",names[k]))
+    if(lists[k]){
+      const options=make("div")
+      for(const v of lists[k]){
+        const b=button(v,()=>{
+          const set=new Set(staged[k])
+          if(set.has(v))set.delete(v);else set.add(v)
+          if(set.size)staged[k]=[...set];else delete staged[k]
+          b.setAttribute("aria-pressed",set.has(v))
+        })
+        b.setAttribute("aria-pressed",staged[k]?.includes(v)??false)
+        options.append(b)
+      }
+      if(k==="tag"){
+        const s=make("input")
+        s.type="search";s.placeholder="查找标签";s.ariaLabel=s.placeholder
+        s.oninput=()=>{for(const b of options.children)b.hidden=!b.textContent.toLowerCase().includes(s.value.toLowerCase())}
+        pick.append(s)
+      }
+      pick.append(options)
+    }else{
+      const label=make("label")
+      const pair=bounds[k].map((v,i)=>{
+        const input=make("input"),val=staged[k]?.[i]??v
+        input.type=k==="time"?"date":"number"
+        input.value=k==="time"?iso(val):val
+        input.ariaLabel=names[k]+(i?"上限":"下限")
+        input.oninput=()=>{staged[k]=pair.map((e,j)=>e.value===""?bounds[k][j]:k==="time"?day(e.value):Number(e.value)).sort((a,b)=>a-b)}
+        return input
+      })
+      label.append(pair[0],"—",pair[1]);pick.append(label)
     }
   }
   pick.append(button("应用",apply.onclick))
 }
-$("filters").onclick=()=>filterDialog()
-$("flip").onclick=()=>chooseAxis("x",model.y)
-$("pin").onclick=()=>pending?pin():filterDialog()
-function controls() {
-  const near=model.view==="near"
-  board.classList.toggle("lens",near)
-  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===model.view))
-  $("zoom").hidden=near; $("back").hidden=!near || !model.history.length
-  $("flip").hidden=near
-  $("dims").replaceChildren()
-  if(near) {
-    $("dims").append(make("b","相似文章"),make("span",mobile()?"":" · 正文、分类与标签"))
-  } else {
-    for(const k of unique([model.x,model.y,...keys])) {
-      const axis = k===model.x?"X":k===model.y?"Y":""
-      const b=button(names[k],()=>chooseDimension(k),axis? "更换"+(axis==="X"?"横":"纵")+"轴 · "+names[k] : "使用"+names[k]+"维度")
-      b.dataset.dim=k; b.setAttribute("aria-pressed",!!axis)
-      if(axis) b.prepend(make("b",axis))
-      $("dims").append(b)
+$("filter").onclick=()=>filterDialog()
+$("help").onclick=()=>{
+  dialog("操作说明")
+  for(const [action,explanation] of [
+    ["换轴","点露出的轴签置顶。拖轴线搬动整根轴，拖最前面的轴签旋转。靠近横向或纵向时松手，轴会叠入对应的方向。"],
+    ["移动和缩放","拖空白处或用触控板双指平移。滚轮、触控板捏合、手机双指缩放都以手势中心为准。拖日期文字移动刻度，指向刻度缩放只改变那根轴。"],
+    ["筛选切片","从轴线内侧的刻度短线拖出一段，再把选段推到左上角斜轴，或点圆心固定。时间与分类同时生效，换轴后保留。点斜轴可修改或清空。"],
+    ["读文章","点照片预览，拖照片会牵动近邻。数字是同一摞的篇数，点数字可逐篇选。位置按第一枚标签排列，筛选查所有标签。"],
+    ["键盘","方向键平移，+ 和 − 缩放，0 复位，/ 查找。Tab 移到轴签按回车选择，按空格交换方向。"]
+  ])pick.append(make("h3",action),make("p",explanation))
+}
+// The rail has three hit zones: move the line, scroll its labels, or brush
+// the ticks on the inside. Axis labels stay upright when turned vertically.
+const fr=n=>Number(n.toFixed(2))
+const coord=p=>fr(p.x)+","+fr(p.y)
+const seg=(a,b,c,n=1.5,extra="")=>'<path d="M'+coord(a)+'L'+coord(b)+'" fill="none" stroke="'+c+'" stroke-width="'+n+'" '+extra+'/>'
+const circle=(p,r,c,fill="var(--paper)")=>'<circle cx="'+fr(p.x)+'" cy="'+fr(p.y)+'" r="'+r+'" stroke-width="1.65" stroke="'+c+'" fill="'+fill+'"/>'
+function nice(v){
+  const p=10**Math.floor(Math.log10(v))
+  return ([1,2,5,10].find(q=>q*p>=v)??10)*p
+}
+function tickValues(k,d,span) {
+  const u=unit(k,d)
+  const minGap=d==="y"?44:mobile?55:81
+  let step=1
+  if(k==="time"){
+    step=([1,2,3,7,14,28,56,112,182,365,730,1460].find(n=>n*u>=minGap)||Math.ceil(minGap/u))
+  }else if(k==="size")step=nice(minGap/u)
+  else step=Math.max(1,Math.ceil(minGap/u))
+  const origin=k==="time"?initial.time+1:0
+  const start=fields[k].start
+  const first=Math.ceil((start+16/u-origin)/step)*step+origin
+  const ticks=[]
+  for(let v=first;v<=start+(span-17)/u;v+=step){
+    if(lists[k]&&!lists[k][v]||k==="size"&&v<0)continue
+    const label=k==="time"?(step>28?iso(v).slice(2,7):iso(v).slice(5)).replace("-","."):
+      k==="size"&&v>=1000?(v/1000)+"k":k==="size"?String(v):format(k,v)
+    ticks.push([v,label])
+  }
+  return ticks
+}
+function drawAxis(a,background=false) {
+  const {key:k,d}=a
+  const vertical=Math.abs(a.dy)>.72
+  const n=mobile?13:16, ts=mobile?14:17
+  const half=mobile?16:17
+  const limit=a.length-tab
+  const c=ink(k),label=names[k]
+  const action=(type,v="")=>'data-action="'+type+'" data-k="'+k+'" data-d="'+d+'" data-value="'+v+'"'
+  const prefix='<g transform="translate('+coord(a)+') rotate('+fr(a.angle*180/Math.PI)+')" style="color:'+c+'">'
+  const path=(p,q,sty)=>seg({x:p,y:0},{x:q,y:0},"currentColor",1.65,sty)
+  let s=prefix+path(0,limit,'class="axis-bg"')+path(0,limit,"")
+  const sign=vertical?-Math.sign(a.dy):Math.sign(a.dx)
+  const flip=vertical?-a.angle*180/Math.PI:(a.dx<0?180:0)
+  const h=vertical?(mobile?21:24):(mobile?19:23)
+  if(!background){
+    // Broad targets for fingers deliberately extend beyond the fine ink.
+    s+='<rect x="10" y="-11" width="'+Math.max(10,limit-10)+'" height="22" fill="transparent" '+action("move")+'/>'
+    s+='<rect x="12" y="'+(sign<0?9:-h-13)+'" width="'+Math.max(10,limit-12)+'" height="'+(h+5)+'" fill="transparent" '+action("scroll")+'/>'
+    const drawY=sign<0?-33:10
+    s+='<rect x="10" y="'+drawY+'" width="'+Math.max(10,limit-10)+'" height="23" fill="transparent" '+action("brush")+'/>'
+    for(const [v,t] of tickValues(k,d,limit)){
+      const pos=at(k,d,v)
+      const short=t.length>(mobile?5:9)?t.slice(0,mobile?4:8)+"…":t
+      const align=vertical?(a.dy>0?"end":"start"):"middle"
+      const attr=lists[k]?"":'class="numeric"'
+      s+='<g transform="translate('+fr(pos)+' 0)"><path d="M0 -6V6" stroke="currentColor" stroke-width="1.45"/>'
+      s+='<text '+attr+' font-size="'+n+'" text-anchor="'+align+'" dominant-baseline="central" transform="translate(0 '+(-h*sign)+') rotate('+flip+')" '+action("scroll",v)+'>'+esc(short)+'</text>'
+      s+='<rect x="-10" y="'+(sign>0?-3:-24)+'" width="20" height="27" fill="transparent" '+action("brush",v)+'/></g>'
+    }
+    if(pending?.k===k){
+      const x1=at(k,d,pending.lo),x2=at(k,d,pending.hi)
+      const start=Math.max(0,x1-5),width=Math.max(14,Math.min(limit,x2+5)-start)
+      s+='<rect x="'+start+'" y="-11" width="'+width+'" height="22" fill="currentColor" opacity=".25" stroke="currentColor" '+action("slice")+'/>'
+      s+=path(x1,x2,'pointer-events="none"')
+    }
+    if(rows[chosen]){
+      const u=at(k,d,rows[chosen].v[k])
+      if(u>4&&u<limit-4)s+=circle({x:u,y:0},5,c)
     }
   }
-  $("axisInfo").textContent = near ? "按内容相近程度" : (model.x==="month" || model.y==="month" ? "活跃月份" : "") +
-    ((model.x==="size" || model.y==="size") ? (model.x==="month" || model.y==="month" ? " · " : "")+"篇幅取对数" : "")
+  const z=fr(limit)
+  const op=background?"promote":"rotate"
+  s+='<g data-axis="'+k+'" '+action(op)+' tabindex="0" role="button" aria-label="'+label+(background?"，移到最上层":"，拖动旋转")+'">'
+  s+='<title>'+label+(background?" · 点按置顶":" · 拖动旋转")+'</title>'
+  s+='<rect x="'+z+'" y="-22" width="'+tab+'" height="44" fill="transparent"/>'
+  s+='<path class="slip" d="M'+z+' '+(-half)+'h'+tab+'v'+2*half+'h-'+tab+'"/>'
+  const txt=(t,x,y)=>'<text class="tabname" font-size="'+ts+'" text-anchor="middle" dominant-baseline="central" transform="translate('+fr(x)+' '+y+') rotate('+flip+')">'+t+'</text>'
+  const pad=mobile?9:13
+  if(vertical){
+    s+=txt(label[0],limit+(tab-pad)*.32,0)+txt(label[1],limit+(tab-pad)*.74,0)
+  }else s+=txt(label,limit+(tab-pad)*.49,0)
+  s+=circle({x:a.length-pad,y:0},mobile?3:4,c)
+  return s+"</g></g>"
 }
-function changeView(v) {
-  if(v==="plot" && model.view==="near") fit()
-  model.view = v
-  model.history=[]
-  refresh(false)
-}
-document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>changeView(b.dataset.view))
-$("back").onclick=()=>{model.selected=model.history.pop();draw()}
-$("seek").oninput=()=>refresh()
-$("reset").onclick=()=>{
-  $("seek").value=""
-  Object.assign(model,{filters:{},x:"month",y:"size",selected:rows.find(r=>r.title.includes("省选游记"))?.id??0})
-  fit();changeView("plot")
-}
-function art(r,small=false) {
-  if (!r.cover) return make("span", r.kind, "no-image")
-  const el=make("img");el.src=small?r.thumb:r.cover;el.alt="";el.draggable=false
-  if (!small) el.className="hero"
-  return el
-}
-function step(offset) {
-  const list = pile.length>1 ? pile : matching
-  const i=list.indexOf(rows[model.selected])
-  if (list.length) select(list[(i+offset+list.length)%list.length])
-}
-$("prev").onclick=()=>step(-1)
-$("next").onclick=()=>step(1)
-function select(r) {
-  if(model.view==="near" && model.selected!==r.id) {
-    model.history.push(model.selected)
-    if(model.history.length>60) model.history.shift()
+function depthPoint(){return {x:mobile?14:26,y:mobile?12:15}}
+function drawAxes(){
+  const focused=document.activeElement?.dataset?.axis
+  const z=depthPoint(),c=pending?"var(--berry)":"var(--muted)"
+  let out=seg(O,z,c,1.5)+seg(O,z,"transparent",34,'data-action="depth"')
+  const count=Object.keys(filters).length
+  for(let j=0;j<4;j++) {
+    const f=[.24,.51,.72,.89][j]
+    const q={x:mix(O.x,z.x,f),y:mix(O.y,z.y,f)}
+    out+=seg({x:q.x-2,y:q.y+3},{x:q.x+2,y:q.y-3},c,1)
   }
-  model.selected=r.id
-  if(model.view==="plot") {
-    const group=groups.find(g=>g.items.includes(r))
-    if(!group) fit()
+  for(const [i,k] of Object.keys(filters).entries()){
+    const p=(i+1)/(count+1)
+    out+=circle({x:mix(O.x,z.x,p),y:mix(O.y,z.y,p)},4.5,ink(k),ink(k))
   }
-  draw()
-}
-function preview() {
-  const r=rows[model.selected], panel=$("article")
-  const list=pile.length>1 ? pile : matching
-  $("ordinal").textContent=r? (pile.length>1?"同格 ":"")+(list.indexOf(r)+1)+" / "+list.length:""
-  $("prev").disabled=$("next").disabled=list.length<2
-  if(panel.dataset.id===String(model.selected)) return
-  panel.dataset.id=model.selected
-  panel.replaceChildren()
-  if(!r) return
-  const a=make("a")
-  a.href=r.url
-  if (r.cover) a.append(art(r))
-  a.append(make("div",r.date+" · "+r.kind+" · "+r.size.toLocaleString("en-US")+" 字","info"),make("h2",r.title))
-  const tags=make("div",null,"tags")
-  for (const t of r.tags.slice(0,5)) tags.append(button("#"+t,()=>{
-    model.filters.tag=unique([...(model.filters.tag||[]),t]);refresh()
-  }))
-  const more=make("a","阅读全文 ↗","read")
-  more.href=r.url
-  panel.append(a,make("p",r.excerpt),tags,more)
-}
-
-// Map values to exact anchors. Binning changes only the position of the thumbnail.
-// The two pulley cords always meet the original values on the rulers.
-function scale(dir) {
-  const k=model[dir], horiz=dir==="x", len=horiz?plane.clientWidth:plane.clientHeight
-  const rail=$("r"+dir), list=domains[k]
-  const extent=matching.length?matching:rows
-  const values=list?.filter(v=>extent.some(r=>r[k]===v))
-  // A category always gets its own lane. Pan narrow screens instead of
-  // silently pooling adjacent months, which destroys the meaning of the axes.
-  const minLane = horiz ? (mobile()?60:63) : (mobile()?46:56)
-  const capacity = Math.max(1, Math.floor(len/minLane))
-  const base = list ? Math.max(1, values.length/capacity) : 1
-  const zoom = model.zoom * base
-  const cellMin=mobile()?(horiz?59:55):(horiz?74:66)
-  const cells=list?Math.min(list.length, Math.max(1,Math.floor(len/cellMin))):Math.max(1,Math.floor(len/cellMin))
-  const bins=list?values.length:Math.round(zoom*cells)
-  let lo,hi,ticks
-  const log=k==="size"
-  const lin = v=>log?Math.log(Math.max(v,1)):v
-  const inv = v=>log?Math.round(Math.exp(v)):Math.round(v)
-  if (list) {
-    lo=0;hi=values.length;ticks=values
-  } else {
-    lo=Math.min(...extent.map(r=>lin(r[k])))
-    hi=Math.max(...extent.map(r=>lin(r[k])))
-    if(hi===lo) {lo-=log?.5:1;hi+=log?.5:1}
-    if(log) {
-      const all=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000,200000,500000]
-      ticks=all.filter(t=>lin(t)>=lo && lin(t)<=hi)
-    } else {
-      const step=Math.max(1,Math.ceil((hi-lo)/Math.max(2,len*zoom/100)))
-      ticks=[]
-      for (let v=lo;v<=hi;v+=step) ticks.push(v)
+  if(count||pending)out+=circle(z,7,"var(--berry)",pending?"var(--berry)":"var(--paper)")
+  let front=""
+  for(const d of dirs){
+    const a=axes[d],stack=stacks[d]
+    for(let i=stack.length-1;i>0;i--){
+      const p=parked(d)
+      out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},true)
     }
+    if(!fields[a.key].float)out+=drawAxis(a)
+    else front+=drawAxis(a)
   }
-  const edge = list ? 0 : .5 / cells
-  const norm = v=>list?(values.indexOf(v)+.5)/hi : edge+(1-2*edge)*(lin(v)-lo)/(hi-lo)
-  const selected=rows[model.selected]
-  const start=selected && list ? (Math.floor(norm(selected[k])*values.length)-Math.floor(capacity/2))/capacity : 0
-  const offset=clamp(model["o"+dir]??start,0,zoom-1)
-  model["o"+dir]=offset
-  const project = v=> (norm(v)*zoom-offset)*len
-  const unproject = px=>{
-    const u = clamp((px/len+offset)/zoom,0,1)
-    return list ? values[clamp(Math.floor(u*hi),0,hi-1)] : inv(lo+clamp((u-edge)/(1-2*edge),0,1)*(hi-lo))
+  if(grab?.type==="rotate"&&grab.moved){
+    const a=axes[grab.d], end=projected(a,a.length)
+    out+=seg({x:a.x,y:a.y},end,"var(--outline)",1,'class="guide"')
   }
-  const bin = v=>clamp(Math.floor(norm(v)*bins),0,bins-1)
-  const center = b=>len*(zoom*(b+.5)/bins-offset)
-  const bw = len*zoom/bins
-  const st = {dir,k,len,base,zoom,list:values,lo,hi,project,unproject,bin,center,bw,rail}
-  rail.replaceChildren()
-  let prev=-100
-  for (const t of ticks) {
-    const px=project(t)
-    const gap=horiz?(k==="time"?72:mobile()?46:53):mobile()?35:39
-    if(px<(horiz?15:10) || px>len-(horiz?15:10) || px-prev<gap) continue
-    prev=px
-    const rule=make("i",null,horiz?"vertical":"horizontal")
-    rule.style[horiz?"left":"top"]=px+"px";$("mesh").append(rule)
-    const label= k==="time" && hi-lo < 200 ? date(t).slice(5) : format(k,t,true)
-    const b=button(null,()=>quick(st,t), "筛选 "+format(k,t))
-    b.append(make("span",label))
-    b.dataset.tick=String(t)
-    b.style[horiz?"left":"top"]=clamp(px,horiz?22:14,len-(horiz?22:14))+"px"
-    if(horiz) b.style.width=Math.min(gap,bw+8)+"px"
-    b.setAttribute("aria-pressed",model.filters[k]?.includes(t) || false)
-    rail.append(b)
+  svg.innerHTML=out+front
+  if(focused)svg.querySelector('[data-axis="'+focused+'"]')?.focus({preventScroll:true})
+}
+function promote(d,k) {
+  const order=stacks[d]
+  if(order[0]===k)return
+  fields[order[0]].float=null
+  order.splice(order.indexOf(k),1);order.unshift(k)
+  fields[k].float=null
+  clearBrush(); request()
+}
+function dock(d,target){
+  // No dimensions are copied or lost: the exposed axis advances one slot.
+  const k=current(d)
+  fields[k].float=null
+  if(d!==target){
+    const dest=stacks[target],from=stacks[d]
+    from.shift()
+    fields[dest[0]].float=null
+    if(!from.length)from.push(dest.shift())
+    dest.unshift(k)
   }
-  return st
+  clearBrush();request()
 }
-function quick(s,v) {
-  if(s.list) {
-    model.filters[s.k]=[v]
-  } else {
-    const x=s.project(v)
-    model.filters[s.k]=[s.unproject(x-s.bw/2),s.unproject(x+s.bw/2)]
-  }
-  refresh()
+function hint(text){
+  $("readout").hidden=!text
+  $("readout").textContent=text
 }
-function stud(s,v) {
-  const d=make("i",null,"stud")
-  d.style[s.dir==="x"?"left":"top"]=clamp(s.project(v),6,s.len-6)+"px"
-  s.rail.append(d)
-}
-function drawTile(g,w,caption,reason) {
-  const current=g.items.some(r=>r.id===model.selected)
-  const r=current ? rows[model.selected] : g.items[0]
-  const label=r.title+" · "+r.date+(g.items.length>1?" · 同格 "+g.items.length+" 篇":"")
-  const b=button(null,()=>{
-    if(current && g.items.length>1) step(1)
-    else if(current && model.view==="near") changeView("plot")
-    else select(r)
-  })
-  b.ariaLabel=label;b.className="tile";b.dataset.id=r.id
-  b.setAttribute("aria-pressed",current)
-  if(current) {b.dataset.current="";activeTile=b;pile=g.items}
-  b.append(art(r,true))
-  if(g.items.length>1) b.append(make("span",g.items.length,"pile"))
-  if(caption) {
-    const cap=make("span",caption,"caption")
-    if(reason) cap.append(make("small",reason))
-    b.append(cap)
-  }
-  b.style.width=w+"px"
-  point(b,g.x,g.y)
-  b.onmouseenter=b.onfocus=()=>{ if(!drag&&!pending) hint(label) }
-  b.onmouseleave=b.onblur=()=>{if(!drag&&!pending)hint("")}
-  g.el=b;g.w=w;tiles.append(b)
-}
-function svg(name,props,css="") {
-  const e=document.createElementNS("http://www.w3.org/2000/svg",name)
-  for(const [k,v] of Object.entries(props)) e.setAttribute(k,v)
-  if(css) e.setAttribute("class",css)
-  $("threads").append(e)
-}
-function pulley(x,y) {
-  svg("circle",{cx:x,cy:y,r:5.5},"wheel")
-  svg("circle",{cx:x,cy:y,r:1.85},"dot")
-}
-function threads(moved,x,y) {
-  $("threads").replaceChildren()
-  const cur=groups.find(g=>g.el===activeTile)
-  if(!cur) return
-  const r=rows[model.selected]
-  const pos=g=>g===moved ? [x,y]:[g.x,g.y]
-  const [cx,cy]=pos(cur)
-  if(model.view==="near") {
-    for (const g of groups.slice(1)) {
-      const [tx,ty]=pos(g)
-      const far=Math.hypot(tx-cx,ty-cy)
-      svg("path",{d:"M"+cx+" "+cy+" Q"+(tx+cx)/2+" "+((ty+cy)/2+Math.max(0,46-far*.12))+" "+tx+" "+ty,
-        opacity:Math.min(1,.52+g.score)},"thread")
-    }
-    return
-  }
-  const ax=scales.x.project(r[model.x]),ay=scales.y.project(r[model.y])
-  const top=cy-cur.w/3-5, left=cx-cur.w/2-5
-  const sag=moved?0:Math.min(14,Math.max(0,(left-14)*.12))
-  svg("path",{d:"M"+ax+" 0 Q"+((cx+ax)/2+Math.min(sag,top*.14))+" "+top/2+" "+cx+" "+top+
-    " M0 "+ay+" Q"+left/2+" "+((ay+cy)/2+sag)+" "+left+" "+cy})
-  pulley(cx,top);pulley(left,cy)
-}
-function plot() {
-  scales={x:scale("x"),y:scale("y")}
-  const {x,y}=scales
-  const spots=new Map()
-  for(const r of matching) {
-    const bx=x.bin(r[x.k]), by=y.bin(r[y.k]), key=bx+"-"+by
-    const cx=x.center(bx),cy=y.center(by)
-    if(cx<0 || cx>x.len || cy<0 || cy>y.len) continue
-    if(!spots.has(key)) spots.set(key,{x:cx,y:cy,items:[]})
-    spots.get(key).items.push(r)
-  }
-  groups=Array.from(spots.values())
-  const w=Math.min(mobile()?80:138, x.bw-(mobile()?10:14), (y.bw-(mobile()?11:16))*1.5)
-  const sparse=matching.length<=12 && x.bw>126 && y.bw>w*.67+42
-  for(const g of groups) {
-    if(g.items.length>1&&!g.items[0].cover) g.items.sort((a,b)=>Number(!!b.cover)-Number(!!a.cover))
-    drawTile(g,w,sparse&&g.items.length===1?g.items[0].title:"")
-  }
-  if (x.base>1 || y.base>1) $("axisInfo").textContent=x.base>1 ? "↔ 拖动查看" : "↕ 拖动查看"
-  if(activeTile) {
-    const r=rows[model.selected]
-    stud(x,r[x.k]);stud(y,r[y.k]);threads()
-  }
-  $("fit").textContent=Math.round(model.zoom*100)+"%"
-  $("out").disabled=model.zoom<=1
-  $("in").disabled=model.zoom>=12
-}
-function near() {
-  const r=rows[model.selected]
-  if(!r) return
-  const W=plane.clientWidth,H=plane.clientHeight
-  const small=mobile(), count=small?6:Math.min(10,Math.max(6,Math.floor(W/103)))
-  const matches=r.near.filter(([i])=>matching.includes(rows[i])).slice(0,count)
-  const cx=W/2, cy=H/2-(small?12:18)
-  const w=Math.min(small?72:125,W/(small?4.4:6.4),H/(small?4.5:4.8))
-  const root={x:cx,y:cy,items:[r]}
-  groups=[root]
-  drawTile(root,w*1.2,r.title)
-  // Stable angular order around the selected article, with bounded radial distances.
-  const best=matches[0]?.[1]||1
-  for(let i=0;i<matches.length;i++) {
-    const [j,score,reason]=matches[i]
-    const t=-Math.PI/2+2*Math.PI*i/matches.length
-    const d=1-.16*score/best
-    const g={items:[rows[j]],x:cx+(W/2-w*.77)*Math.cos(t)*d,y:cy+(H/2-w/3-(small?26:37))*Math.sin(t)*d,score}
-    groups.push(g)
-    drawTile(g,w,rows[j].title,reason)
-  }
-  threads()
-}
-function draw() {
-  const focused=document.activeElement?.closest(".tile")?.dataset.id
-  if(!pending) hint("")
-  controls()
-  for(const id of ["tiles","threads","mesh","rx","ry"]) $(id).replaceChildren()
-  pile=[];activeTile=null;groups=[]
-  if(model.view==="plot") plot();else near()
-  const empty=!matching.length
-  $("notice").hidden=groups.length>0
-  $("notice").textContent=empty?"没有匹配的文章": "这里没有文章 · 点百分比回到全图"
-  if(model.view==="near" && groups.length===1) $("axisInfo").textContent="当前范围内没有近邻"
-  preview()
-  if(focused) (tiles.querySelector('[data-id="'+focused+'"]')||activeTile)?.focus({preventScroll:true})
-}
-function zoomBy(factor,x=.5,y=.5) {
-  if(model.view!=="plot") return
-  const z=clamp(model.zoom*factor,1,12)
-  model.ox=clamp((model.ox+x)*z/model.zoom-x,0,z*scales.x.base-1)
-  model.oy=clamp((model.oy+y)*z/model.zoom-y,0,z*scales.y.base-1)
-  model.zoom=z
-  draw()
-}
-$("in").onclick=()=>zoomBy(1.6)
-$("out").onclick=()=>zoomBy(1/1.6)
-$("fit").onclick=()=>{fit();draw()}
-plane.ondblclick=e=>{
-  if(!e.target.closest(".tile")) {
-    const b=plane.getBoundingClientRect()
-    zoomBy(1.8,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
-  }
-}
-plane.addEventListener("wheel",e=>{
-  if(model.view==="plot" && e.altKey) {
-    e.preventDefault()
-    const b=plane.getBoundingClientRect()
-    zoomBy(e.deltaY<0?1.15:1/1.15,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
-  }
-},{passive:false})
-
-function inside(el,e,pad=0) {
-  const b=el.getBoundingClientRect()
-  return e.clientX>=b.left-pad && e.clientX<=b.right+pad && e.clientY>=b.top-pad && e.clientY<=b.bottom+pad
-}
-function along(s,e) {
-  const b=s.rail.getBoundingClientRect()
-  return s.dir==="x"?e.clientX-b.left:e.clientY-b.top
-}
-function pin() {
-  if(!pending) return
-  const {k,values}=pending
-  model.filters[k]=values
-  refresh()
-}
-function mark(s,a,b) {
-  const lo=Math.min(a,b), hi=Math.max(a,b)
-  const start=s.unproject(lo),end=s.unproject(hi)
-  const values=s.list?s.list.slice(s.list.indexOf(start),s.list.indexOf(end)+1):[start,end]
-  pending={k:s.k,values}
-  const text=format(s.k,start)+(start===end?"":" 至 "+format(s.k,end))
-  const selected=matching.filter(r=>s.list?values.includes(r[s.k]):r[s.k]>=start&&r[s.k]<=end)
-  for(const g of groups) g.el.style.opacity=g.items.some(r=>selected.includes(r))?1:.19
-  const band=make("i",null,"band")
-  const horizontal=s.dir==="x"
-  band.style[horizontal?"left":"top"]=Math.max(0,lo-3)+"px"
-  band.style[horizontal?"width":"height"]=Math.max(7,hi-lo+6)+"px"
-  s.rail.querySelector(".band")?.remove()
-  s.rail.append(band)
-  $("pin").classList.add("hot")
-  hint(text+" · "+selected.length+" 篇　↖ 固定",true)
-}
-function unmark() {
-  pending=null
-  $("pin").classList.remove("hot")
-  document.querySelectorAll(".band").forEach(el=>el.remove())
-  for(const g of groups) g.el.style.opacity=""
+function clearBrush(){
+  pending=null;$("origin").classList.remove("armed")
   hint("")
 }
-function dragStart(e) {
-  if(drag || e.button!==0 || !e.isPrimary || $("picker").open) return
-  const el=e.target.closest("[data-dim],.tile,.rail,#plane,#hint")
-  if(!el || (el===$("hint")&&!pending)) return
-  const type=el.dataset.dim?"dim":el.classList.contains("tile")?"tile":el.dataset.dir?"rail":el===$("hint")?"pin":"pan"
-  if(type==="pan"&&model.view!=="plot") return
-  const d={type,el,id:e.pointerId,sx:e.clientX,sy:e.clientY,ox:model.ox,oy:model.oy}
-  if(type==="rail") {
-    d.s=scales[el.dataset.dir]
-    d.from=along(d.s,e)
-    d.tick=e.target.closest("[data-tick]")?.dataset.tick
-    if (pending && e.target.closest(".band")) d.type="pin"
-  }
-  if(type==="tile") d.g=groups.find(g=>g.el===el)
-  drag=d
+function brush(a,from,to){
+  const k=a.key
+  const number=v=>clamp(Math.round(valueAt(k,a.d,clamp(v,0,a.length-tab))),...bounds[k])
+  const [lo,hi]=[number(from),number(to)].sort((a,b)=>a-b)
+  const values=lists[k]?lists[k].slice(lo,hi+1):[lo,hi]
+  pending={k,lo,hi,values}
+  $("origin").classList.add("armed")
+  const count=rows.filter(r=>matches(r,k,values)&&Object.entries(filters).every(([field,v])=>field===k||matches(r,field,v))).length
+  hint(format(k,lo)+(lo===hi?"":" – "+format(k,hi))+" · "+count+" 篇　↖ 固定")
+  request()
 }
-let blockClick=false
-document.addEventListener("click",e=>{
-  if(blockClick&&e.detail) {e.preventDefault();e.stopImmediatePropagation();blockClick=false}
-},true)
-function move(e) {
-  const d=drag
-  if(!d || e.pointerId!==d.id) return
-  const dx=e.clientX-d.sx,dy=e.clientY-d.sy
-  if(!d.started) {
-    if(Math.hypot(dx,dy)<5) return
-    d.started=true
-    document.body.setPointerCapture(d.id)
-    if(d.type!=="pin") unmark()
-    if(d.type==="rail") mark(d.s,d.from,d.from)
-    if(d.type==="pan") plane.classList.add("dragging")
-    if(d.type==="tile" && d.el!==activeTile && model.view==="plot") {
-      model.selected=d.g.items[0].id
-      draw()
-      d.g=groups.find(g=>g.el===activeTile)
-      d.el=activeTile
+function pin(){
+  if(!pending){filterDialog();return}
+  filters[pending.k]=pending.values
+  refresh()
+}
+$("origin").onclick=pin
+// Semantic zoom has hysteresis. Movement near a threshold never toggles
+// detail on every wheel event. Cell keys are anchored to data, not the viewport.
+function phase() {
+  if(level==="print" && zoom<.62)level="pile"
+  if(level==="pile" && zoom<.19)level="index"
+  if(level==="index" && zoom>.255)level="pile"
+  if(level==="pile" && zoom>.74)level="print"
+}
+function baseWidth(){
+  const base=mobile?Math.min(204,W*.47):clamp(W*.288,219,H*.45)
+  return level==="index"?(mobile?46:63):level==="pile"?clamp(base*Math.pow(zoom,.78),mobile?60:86,mobile?122:190):base*clamp(Math.pow(zoom,.42),.77,mobile?1.42:1.34)
+}
+function bucket(k,d,base){
+  const u=unit(k,d)
+  const aim=base*(d==="x"?1.06:.865)
+  if(lists[k])return Math.max(1,2**Math.round(Math.log2(aim/u)))
+  if(k==="time")return [1,2,4,7,14,28,56,112,224,448,896,1792].find(v=>v*u>=aim*.71)??1792
+  return nice(aim/u*.64)
+}
+function plan(){
+  const w=baseWidth(),kx=current("x"),ky=current("y")
+  const groups=new Map()
+  const xstep=bucket(kx,"x",w),ystep=bucket(ky,"y",w)
+  const cell=(k,v,step)=>Math.floor((v-(k==="time"?initial.time+1:0))/step)
+  for(const r of rowsInView) {
+    const key=cell(kx,r.v[kx],xstep)+"/"+cell(ky,r.v[ky],ystep)
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key).push(r)
+  }
+  const ax=axes.x,ay=axes.y
+  const data=[]
+  for(const items of groups.values()) {
+    const r=items.includes(rows[chosen])?rows[chosen]:items[0]
+    const selected=r.id===chosen
+    const dx=at(kx,"x",r.v[kx]),dy=at(ky,"y",r.v[ky])
+    // The selected card is attached to exact intercepts, irrespective of overlap displacement.
+    const tx=O.x+(ax.x-O.x)+(ay.x-O.x)+ax.dx*dx+ay.dx*dy
+    const ty=O.y+(ax.y-O.y)+(ay.y-O.y)+ax.dy*dx+ay.dy*dy
+    const size=w*(selected&&level==="print"?(mobile?1.20:1.21):1)
+    const rim=clamp(size*.024,2,10)
+    const font=clamp(size*.065,mobile?13:15,26)
+    const h=(size-2*rim)*2/3+2*rim+(level==="print"?font*1.96:0)
+    if(tx< -size || tx>W+size || ty< -h || ty>H+h)continue
+    data.push({r,items,selected,tx,ty,w:size,h,rim,font,dx,dy})
+  }
+  // Extremely oblique projections temporarily collapse distances. Bound the
+  // collision set by keeping a pile rather than adding many overlapping DOM nodes.
+  data.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.r.id-b.r.id)
+  const kept=[]
+  for(const g of data){
+    const other=kept.find(q=>Math.abs(q.tx-g.tx)<g.w*.54&&Math.abs(q.ty-g.ty)<g.h*.55)
+    if(other)other.items.push(...g.items)
+    else kept.push(g)
+  }
+  // Relax only incidental collisions, never write displacement back to the data.
+  const gap=level==="index"?8:mobile?14:26
+  for(let pass=0;pass<5;pass++){
+    for(let i=0;i<kept.length;i++)for(let j=0;j<i;j++){
+      const p=kept[i],q=kept[j],x=p.tx-q.tx,y=p.ty-q.ty
+      const dx=(p.w+q.w)/2+gap-Math.abs(x),dy=(p.h+q.h)/2+gap-Math.abs(y)
+      if(dx<=0||dy<=0)continue
+      const amount=q.selected ? .86 : .5
+      if(dx<dy){
+        const move=(x<0?-1:1)*dx
+        p.tx+=move*amount;q.tx-=move*(1-amount)
+      }else{
+        const move=(y<0?-1:1)*dy
+        p.ty+=move*amount;q.ty-=move*(1-amount)
+      }
     }
   }
-  if(d.type==="dim"||d.type==="pin") {
-    if(!d.ghost) {
-      d.ghost=make("div",d.type==="dim"?names[d.el.dataset.dim]:"固定选区","atlas-drag")
-      document.body.append(d.ghost)
+  return kept.filter(g=>g.tx+g.w/2>O.x+14 && g.tx-g.w/2<W && g.ty+g.h/2>O.y+23 && g.ty-g.h/2<H)
+}
+function makePlate(plan,spawn){
+  const {r}=plan
+  const el=make("div",null,"plate")
+  const b=button("",null,r.title+" · "+r.date)
+  b.className="face"
+  const cover=r.cover?make("img"):make("span",r.kind,"cover-type")
+  if(r.cover){cover.draggable=false;cover.alt="";cover.decoding="async"}
+  b.append(cover,make("span",r.title,"name"))
+  const group=button("",null,"展开同一摞的文章")
+  group.className="members"
+  const count=make("span");group.append(count)
+  el.append(b,group);el.dataset.id=r.id
+  const {tx,ty}=plan
+  const p={el,b,cover,group,count,x:spawn?.x??tx,y:spawn?.y??ty,vx:0,vy:0,tilt:0}
+  photos.append(el)
+  return p
+}
+function updatePhotos(){
+  const plans=plan(),seen=new Set(),prev=active
+  active=[]
+  focusItem=null
+  for(const g of plans) {
+    const id=g.r.id
+    let p=nodes.get(id)
+    if(!p){
+      const old=prev.find(q=>q.items.some(r=>r.id===id))
+      p=makePlate(g,old);nodes.set(id,p)
     }
-    point(d.ghost,e.clientX+10,e.clientY+10)
-    if(d.type==="dim") {
-      for(const dir of ["x","y"]) $("r"+dir).classList.toggle("hot",inside($("r"+dir),e,10))
+    const oldSize=p.w
+    Object.assign(p,g)
+    if(p.selected)focusItem=p
+    seen.add(id);active.push(p)
+    const {el,group,count}=p
+    if(g.w!==oldSize){
+      el.style.width=px(g.w);el.style.setProperty("--rim",px(g.rim))
+      el.style.setProperty("--title",px(g.font))
     }
-  } else if(d.type==="rail") {
-    if(inside(d.el,e,2) && !inside($("pin"),e,2)) mark(d.s,d.from,along(d.s,e))
-  } else if(d.type==="tile") {
-    const x=clamp(d.g.x+dx,d.g.w/2+4,plane.clientWidth-d.g.w/2-4)
-    const y=clamp(d.g.y+dy,d.g.w/3+4,plane.clientHeight-d.g.w/3-4)
-    d.el.style.zIndex=8;point(d.el,x,y);threads(d.g,x,y)
-  } else if(d.type==="pan") {
-    if(scales.x.zoom===1&&scales.y.zoom===1){hint("双击放大后可平移");return}
-    model.ox=clamp(d.ox-dx/plane.clientWidth,0,scales.x.zoom-1)
-    model.oy=clamp(d.oy-dy/plane.clientHeight,0,scales.y.zoom-1)
-    if(!frame) frame=requestAnimationFrame(()=>{frame=0;draw()})
+    if(g.r.cover) {
+      const src=g.w>212?g.r.cover:g.r.thumb
+      if(p.src!==src){p.cover.src=src;p.src=src}
+    }
+    el.toggleAttribute("data-selected",p.selected)
+    el.classList.toggle("piled",g.items.length>1)
+    group.hidden=g.items.length<2
+    if(count.textContent!==String(g.items.length))count.textContent=g.items.length
+    el.style.opacity=pending&&!g.items.some(r=>matches(r,pending.k,pending.values))?".23":""
+  }
+  for(const [id,p] of nodes)if(!seen.has(id)){p.el.remove();nodes.delete(id)}
+  $("empty").hidden=active.length>0
+  $("empty").textContent=rowsInView.length?"找回文章":"没有匹配 · 清空筛选"
+  // Use real high-dimensional nearest neighbors, never all-to-all visual edges.
+  for(const p of active) {
+    const scores=new Map(p.r.near.map(([id,v])=>[id,v]))
+    p.neighbors=active.filter(q=>q!==p && scores.has(q.r.id))
+      .sort((q,b)=>scores.get(b.r.id)-scores.get(q.r.id)).slice(0,2)
+      .map(q=>({node:q,weight:scores.get(q.r.id)}))
   }
 }
-function release(e) {
-  const d=drag
-  if(!d || e.pointerId!==d.id) return
-  drag=null
-  if(!d.started) return
-  if(document.body.hasPointerCapture(d.id)) document.body.releasePointerCapture(d.id)
-  blockClick=true
-  setTimeout(()=>{blockClick=false},120)
-  d.ghost?.remove()
-  plane.classList.remove("dragging")
-  $("rx").classList.remove("hot");$("ry").classList.remove("hot")
-  if(e.type==="pointercancel") {unmark();draw();return}
-  if(d.type==="dim") {
-    for(const dir of ["x","y"]) if(inside($("r"+dir),e,10)) {chooseAxis(dir,d.el.dataset.dim);break}
-  } else if(d.type==="rail"||d.type==="pin") {
-    if(inside($("pin"),e,12)) {
-      if(d.type==="rail" && d.tick!=null && d.s.list) pending={k:d.s.k,values:[d.tick]}
-      pin()
-    }
-  } else if(d.type==="tile") {
-    d.el.style.zIndex=""
-    const rect=d.el.getBoundingClientRect(),bounds=plane.getBoundingClientRect()
-    const x=rect.left-bounds.left+rect.width/2,y=rect.top-bounds.top+rect.height/2
-    const start=performance.now()
-    const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches
-    function snap(now) {
-      if(drag || !d.el.isConnected) {if(d.el.isConnected) {point(d.el,d.g.x,d.g.y);threads()}return}
-      const t=reduce?1:Math.min(1,(now-start)/320)
-      const f=(1-t)**3*Math.cos(7*t)
-      const tx=d.g.x+(x-d.g.x)*f,ty=d.g.y+(y-d.g.y)*f
-      point(d.el,tx,ty);threads(d.g,tx,ty)
-      if(t<1) requestAnimationFrame(snap)
-      else threads()
-    }
-    requestAnimationFrame(snap)
-  } else hint("")
+function wire(start,end,color,bow,width){
+  const ctrl={x:(start.x+end.x)*.5,y:(start.y+end.y)*.5+bow}
+  return '<path d="M'+coord(start)+' Q'+coord(ctrl)+' '+coord(end)+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>'
 }
-$("hint").onclick=pin
-$("hint").onkeydown=e=>{if(["Enter"," "].includes(e.key)) pin()}
-document.addEventListener("pointerdown",dragStart)
-document.addEventListener("pointermove",move)
-document.addEventListener("pointerup",release)
-document.addEventListener("pointercancel",release)
-document.addEventListener("keydown",e=>{
-  if($("picker").open || e.ctrlKey || e.altKey || e.metaKey) return
-  if(e.key==="Escape") {unmark();return}
-  if(e.target.closest("input")) return
-  if(e.key==="/"){e.preventDefault();e.stopImmediatePropagation();$("seek").focus();return}
-  if(["=","+","-"].includes(e.key)){e.preventDefault();zoomBy(e.key==="-"?1/1.6:1.6)}
-  if(e.target!==plane || model.view==="near" || !e.key.startsWith("Arrow")) return
+function threads(){
+  const p=dragPhoto||focusItem
+  if(!p || level==="index"){$("lines").replaceChildren();return}
+  let out=""
+  const speed=clamp(Math.hypot(p.vx,p.vy)*.002,0,1)
+  if(level==="print"){
+    for(const {node:q} of p.neighbors){
+      if(dist(p,q)>W*.85)continue
+      out+=wire(p,q,"var(--outline)",dragPhoto?7:40,1)
+    }
+  }
+  for(const d of dirs){
+    const a=axes[d],u=at(a.key,d,p.r.v[a.key])
+    if(u<0||u>a.length-tab)continue
+    const start=projected(a,u)
+    const x=start.x-p.x,y=start.y-p.y
+    const q=Math.max(1,Math.abs(2*x/p.w),Math.abs(2*y/p.h))
+    const end={x:p.x+x/q,y:p.y+y/q}
+    out+=wire(start,end,ink(a.key),dragPhoto?1:21*(1-speed),1.4)
+    out+=circle(end,mobile?3:4,ink(a.key))
+  }
+  $("lines").innerHTML=out
+}
+function display(){
+  stage.dataset.level=level
+  stage.dataset.x=current("x");stage.dataset.y=current("y")
+  stage.dataset.zoom=zoom.toFixed(3)
+  $("zoom").textContent=Math.round(zoom*100)+"%"
+  axes={x:axis("x"),y:axis("y")}
+  drawAxes();updatePhotos()
+}
+function invalidate(){
+  if(!raf)raf=requestAnimationFrame(tick)
+}
+function request(){dirty=true;invalidate()}
+function tick(time) {
+  raf=0
+  if(dirty){dirty=false;display()}
+  let moving=false
+  const dt=clamp((time-previous)/1000,.006,.04)
+  previous=time
+  for(const p of active){
+    if(p!==dragPhoto) {
+      let tx=p.tx,ty=p.ty
+      if(dragPhoto) {
+        const ngh=dragPhoto.neighbors.find(e=>e.node===p)
+        if(ngh){
+          const factor=clamp(ngh.weight*.95,.09,.42)
+          tx+=(dragPhoto.x-dragPhoto.tx)*factor
+          ty+=(dragPhoto.y-dragPhoto.ty)*factor
+        }
+      }
+      if(reduce.matches){p.x=tx;p.y=ty;p.vx=p.vy=0}
+      else {
+        const speed=grab?.moved||swipe?36:20
+        const damp=speed*1.55
+        const steps=Math.ceil(dt*120),h=dt/steps
+        for(let i=0;i<steps;i++){
+          p.vx+=((tx-p.x)*speed*speed-damp*p.vx)*h
+          p.vy+=((ty-p.y)*speed*speed-damp*p.vy)*h
+          p.x+=p.vx*h;p.y+=p.vy*h
+        }
+        if(Math.abs(tx-p.x)+Math.abs(ty-p.y)<.25 && Math.hypot(p.vx,p.vy)<4){
+          p.x=tx;p.y=ty;p.vx=p.vy=0
+        }else moving=true
+      }
+    }
+    const lean=(p.r.id%2?1:-1)*(1+p.r.id%3)*.54
+    const tilt=level==="print"?lean+(p===dragPhoto?2.4:clamp(-p.vx*.003,-4,4)):0
+    p.el.style.transform="translate3d("+px(p.x-p.w/2)+","+px(p.y-p.h/2)+",0) rotate("+fr(tilt)+"deg)"
+  }
+  threads()
+  if(moving)invalidate()
+}
+function phaseAt(next){
+  zoom=clamp(next,.025,6.5)
+  phase()
+}
+function zoomAt(p,factor,direction){
+  if(!Number.isFinite(factor)||factor<=0)return
+  clearBrush()
+  const targets=direction?[direction]:dirs
+  const fixes=targets.map(d=>{
+    const a=axis(d),k=a.key
+    const coord=along(a,p)
+    return {k,d,coord,value:valueAt(k,d,coord)}
+  })
+  if(!direction)phaseAt(zoom*factor)
+  else {
+    const f=fields[current(direction)]
+    f.power=clamp(f.power*factor,.025,12)
+  }
+  for(const {k,d,coord,value} of fixes){
+    fields[k].start=value-coord/unit(k,d)
+    bound(k,d)
+  }
+  request()
+}
+function pan(byX,byY,only){
+  clearBrush()
+  for(const d of only?[only]:dirs){
+    const a=axis(d),k=a.key
+    fields[k].start-=(byX*a.dx+byY*a.dy)/unit(k,d)
+    bound(k,d)
+  }
+  request()
+}
+const centerPoint=()=>({x:(O.x+W)/2,y:(O.y+H)/2})
+$("plus").onclick=()=>zoomAt(centerPoint(),1.35)
+$("minus").onclick=()=>zoomAt(centerPoint(),1/1.35)
+$("zoom").onclick=()=>zoomAt(centerPoint(),1/zoom)
+$("home").onclick=reset
+$("empty").onclick=()=>{if(!rowsInView.length){filters={};refresh()}if(rows[chosen]){for(const k in fields)fields[k].float=null;center(rows[chosen]);request()}}
+// Use Pointer Events for a pen, mouse and fingers. Gesture capture belongs to
+// the drawing surface only, leaving page scrolling and browser zoom elsewhere.
+const fingers=new Map()
+let suppressTap=false,safariScale=0,lastTap=0,lastPoint=null
+function local(e){
+  const b=stage.getBoundingClientRect()
+  return {x:e.clientX-b.left,y:e.clientY-b.top}
+}
+function under(e){return e.target.closest("[data-action]")?.dataset}
+function overDepth(p){return p.x<=O.x+14&&p.y<=O.y+18}
+function pair(){
+  const [p,q]=[...fingers.values()]
+  return {distance:Math.max(8,dist(p,q)),mid:mid(p,q)}
+}
+function clearGrab(){
+  dragPhoto?.el.classList.remove("is-held")
+  dragPhoto=null
+  stage.classList.remove("pulling")
+  document.getElementById("floating-cut")?.remove()
+  grab=null
+  if(!pending)hint("")
+  invalidate()
+}
+function start(e){
+  if(e.button!==0 && e.button!==1 || e.target.closest("#empty,#origin"))return
+  const p=local(e)
+  fingers.set(e.pointerId,p)
+  stage.setPointerCapture(e.pointerId)
+  if(fingers.size===2) {
+    clearGrab();clearBrush()
+    const same=dirs.find(d=>{
+      const a=axis(d)
+      return [...fingers.values()].every(v=>Math.abs(normal(a,v))<39&&along(a,v)>0&&along(a,v)<a.length)
+    })
+    swipe={...pair(),d:same}
+    suppressTap=true
+    return
+  }
+  if(fingers.size!==1||suppressTap)return
+  const target=under(e),plate=e.target.closest(".plate")
+  let type=target?.action??(plate?e.target.closest(".members")?"members":"photo":"pan")
+  if(e.button===1)type="pan"
+  if(e.shiftKey&&target?.d)type="brush"
+  const d=target?.d
+  const a=d?axis(d):null
+  const obj=plate?nodes.get(Number(plate.dataset.id)):null
+  const v=target?.value
+  grab={id:e.pointerId,p,last:p,type,d,k:target?.k,a,obj,val:v,
+    pos:obj?{x:obj.x,y:obj.y}:null,
+    from:a?(v==null||v===""?along(a,p):at(a.key,d,Number(v))):0}
+  if(!["slice","depth"].includes(type)&&pending){clearBrush();request()}
+}
+function floating(p) {
+  let ghost=$("floating-cut")
+  if(!ghost){
+    ghost=make("span");ghost.id="floating-cut";stage.append(ghost)
+    ghost.textContent=summary(pending.k,pending.values)
+  }
+  ghost.style.left=px(p.x);ghost.style.top=px(p.y)
+  ghost.classList.toggle("in-depth",overDepth(p))
+}
+function change(e){
+  if(!fingers.has(e.pointerId))return
+  const p=local(e);fingers.set(e.pointerId,p)
+  if(swipe&&fingers.size===2){
+    const next=pair()
+    if(!safariScale){
+      zoomAt(swipe.mid,next.distance/swipe.distance,swipe.d)
+      pan(next.mid.x-swipe.mid.x,next.mid.y-swipe.mid.y,swipe.d)
+    }
+    Object.assign(swipe,next);return
+  }
+  const g=grab
+  if(!g||g.id!==e.pointerId)return
+  const dx=p.x-g.p.x,dy=p.y-g.p.y
+  if(!g.moved){
+    if(Math.hypot(dx,dy)<(e.pointerType==="touch"?7:4))return
+    g.moved=true;stage.classList.add("pulling")
+    if(g.type==="promote"){
+      promote(g.d,g.k)
+      g.a=axis(g.d)
+      g.type="rotate"
+    }
+    if(g.type==="photo"){
+      dragPhoto=g.obj
+      dragPhoto.el.classList.add("is-held")
+    }
+  }
+  const a=g.a
+  if(g.type==="pan"||g.type==="scroll"||g.type==="members"){
+    pan(p.x-g.last.x,p.y-g.last.y,g.type==="scroll"?g.d:null)
+  }else if(g.type==="photo"){
+    dragPhoto.x=g.pos.x+dx;dragPhoto.y=g.pos.y+dy
+    if(overDepth(p))hint("松手取消拖动")
+    else hint("")
+    invalidate()
+  }else if(g.type==="move"||g.type==="rotate"){
+    const free={x:a.x,y:a.y,angle:a.angle,nominal:a.nominal??a.length}
+    if(g.type==="move"){
+      // Preserve both endpoints even along the edges of a narrow screen.
+      const ex=a.dx*a.length,ey=a.dy*a.length
+      free.x=clamp(a.x+dx,23-Math.min(0,ex),W-10-Math.max(0,ex))
+      free.y=clamp(a.y+dy,22-Math.min(0,ey),H-19-Math.max(0,ey))
+    }else {
+      free.angle=Math.atan2(p.y-a.y,p.x-a.x)
+      if(free.angle<-.5*Math.PI)free.angle+=2*Math.PI
+      const snap=snapDir(free.angle)
+      hint(snap?"松手叠到"+(snap==="x"?"横轴":"纵轴"):Math.round(free.angle*180/Math.PI)+"°")
+    }
+    limitAxis(free)
+    fields[g.k].float=free;request()
+  }else if(g.type==="brush"){
+    if(!pending||Math.abs(normal(a,p))<38&&!overDepth(p))brush(a,g.from,along(a,p))
+    if(overDepth(p)||Math.abs(normal(a,p))>38)floating(p)
+  }else if(g.type==="slice"&&pending)floating(p)
+  g.last=p
+}
+const snapDir=angle=>Math.abs(angle)<.18?"x":Math.abs(angle-HALF)<.18?"y":null
+function tap(g,e){
+  const {k,type,d,obj,a}=g
+  if(type==="promote")promote(d,k)
+  else if(type==="rotate")filterDialog(k)
+  else if(type==="depth"||type==="slice")pin()
+  else if(type==="members")index(obj.items,true)
+  else if(type==="photo"){
+    if(level!=="print"){
+      const target=level==="index" ? .43 : 1
+      zoomAt(g.p,target/zoom)
+      select(obj.r,true)
+    }else if(obj.selected&&obj.items.length>1)index(obj.items,true)
+    else select(obj.r)
+  }else if(type==="brush"||type==="scroll") {
+    const v=g.val!==""&&g.val!=null?at(a.key,d,Number(g.val)):g.from
+    brush(a,v,v)
+  }else if(type==="pan"){
+    if(lastPoint&&dist(lastPoint,g.p)<27&&e.timeStamp-lastTap<340){
+      zoomAt(g.p,1.65);lastTap=0
+    }else{lastTap=e.timeStamp;lastPoint=g.p}
+  }
+}
+function finish(e){
+  if(!fingers.has(e.pointerId))return
+  fingers.delete(e.pointerId)
+  if(fingers.size<2)swipe=null
+  if(!fingers.size)suppressTap=false
+  if(!grab||grab.id!==e.pointerId)return
+  const g=grab,p=local(e)
+  if(e.type==="pointercancel"||e.type==="lostpointercapture"){
+    if(g.moved&&["move","rotate"].includes(g.type))fields[g.k].float=g.a.nominal?g.a:null
+    clearBrush();clearGrab();request();return
+  }
+  if(!g.moved)tap(g,e)
+  else if(g.type==="rotate"){
+    const target=snapDir(fields[g.k].float.angle)
+    if(target)dock(g.d,target)
+  }else if(g.type==="move"){
+    const a=fields[g.k].float
+    if(dist(a,O)<24)dock(g.d,snapDir(a.angle)||g.d)
+  }else if((g.type==="slice"||g.type==="brush")&&pending&&overDepth(p))pin()
+  clearGrab()
+}
+stage.addEventListener("pointerdown",start)
+stage.addEventListener("pointermove",change)
+for(const type of ["pointerup","pointercancel","lostpointercapture"])stage.addEventListener(type,finish)
+stage.addEventListener("click",e=>{
+  if(e.detail!==0)return
+  const el=e.target.closest(".plate")
+  if(el){
+    const obj=nodes.get(Number(el.dataset.id))
+    if(e.target.closest(".members"))index(obj.items,true)
+    else select(obj.r)
+  }
+})
+stage.addEventListener("wheel",e=>{
+  if(e.metaKey||e.altKey||grab||swipe||safariScale)return
   e.preventDefault()
-  const dir=["ArrowLeft","ArrowRight"].includes(e.key)?"ox":"oy"
-  const sign=["ArrowLeft","ArrowUp"].includes(e.key)?-1:1
-  model[dir]=clamp(model[dir]+sign*.16,0,scales[dir[1]].zoom-1);draw()
+  const p=local(e),hit=under(e)
+  const d=hit?.d||null,delta=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*H:e.deltaY
+  // A trackpad pinch on Chromium produces ctrl+wheel. Plain pixel deltas
+  // on two axes are a pan. A notched wheel normally reports lines or ~100px.
+  if(e.ctrlKey || (!e.shiftKey && !e.deltaX && (e.deltaMode!==0 || Math.abs(delta)>=48&&Number.isInteger(delta)))) {
+    zoomAt(p,Math.exp(-clamp(delta*(e.ctrlKey ? .011 : .00245),-.47,.47)),d)
+  }else if(d){
+    const a=axis(d),n=Math.abs(e.deltaX)>Math.abs(delta)?e.deltaX:delta
+    pan(-n*a.dx,-n*a.dy,d)
+  }else pan(e.shiftKey?-delta:-e.deltaX,e.shiftKey?0:-delta)
+},{passive:false})
+for(const name of ["gesturestart","gesturechange","gestureend"]){
+  stage.addEventListener(name,e=>{
+    if(fingers.size>=2)return
+    e.preventDefault()
+    if(name==="gesturestart")safariScale=1
+    else if(name==="gestureend")safariScale=0
+    else if(safariScale&&e.scale>0) {
+      const p=Number.isFinite(e.clientX)?local(e):centerPoint()
+      zoomAt(p,e.scale/safariScale,under(e)?.d);safariScale=e.scale
+    }
+  },{passive:false})
+}
+document.addEventListener("keydown",e=>{
+  if($("picker").open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,textarea,select"))return
+  if(e.key==="/"){
+    e.preventDefault();e.stopImmediatePropagation();index();return
+  }
+  if(e.key==="Escape"){clearBrush();clearGrab();request();return}
+  const key=e.target.closest("[data-axis]")?.dataset
+  if(key&&(e.key==="Enter"||e.key===" ")){
+    e.preventDefault()
+    promote(key.d,key.axis)
+    if(e.key===" ")dock(key.d,side(key.d))
+    return
+  }
+  if(["=","+","-","0"].includes(e.key)){
+    e.preventDefault()
+    if(e.key==="0")reset()
+    else zoomAt(centerPoint(),e.key==="-"?1/1.32:1.32)
+  }
+  if(stage.contains(e.target)&&e.key.startsWith("Arrow")){
+    e.preventDefault()
+    pan(({ArrowLeft:95,ArrowRight:-95})[e.key]||0,({ArrowUp:95,ArrowDown:-95})[e.key]||0)
+  }
 },true)
-let previous=""
-new ResizeObserver(()=>{
-  const next=plane.clientWidth+"x"+plane.clientHeight
-  if(next!==previous) { previous=next; if(!drag){unmark();if(model.zoom===1) fit(); draw()} }
-}).observe(plane)
-if(location.hash==="#near") model.view="near"
-refresh()
+window.addEventListener("blur",()=>{swipe=null;safariScale=0;suppressTap=false;fingers.clear();clearGrab()})
+new ResizeObserver(resize).observe(stage)
+resize()
 })()
