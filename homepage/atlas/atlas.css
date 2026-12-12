@@ -1,10 +1,10 @@
 .atlas {
- --paper:#faf8f2;--canvas:var(--paper);--sheet:#fffefa;--outline:#9d9990;--edge:#dbd6c8;
+ --sheet:#fffefa;--outline:#9d9990;--edge:#dbd6c8;
  --berry:#b62958;--blue:#285478;--gold:#8a591d;--green:#3f6751;--accent:var(--berry);
  --ink:#252329;--muted:#666466;--lilac:#63527e;--pad:clamp(16px,3.2vw,72px);
  background:var(--paper);color:var(--ink)
 }
-[data-theme=dark] .atlas {--paper:#202025;--sheet:#26262b;--ink:#ebe9e3;--outline:#72717b;--edge:#404047;--muted:#b8b6bd;
+[data-theme=dark] .atlas {--sheet:#26262b;--ink:#ebe9e3;--outline:#72717b;--edge:#404047;--muted:#b8b6bd;
  --berry:#ffa1b7;--blue:#9bcff9;--gold:#edc883;--green:#9dd3b5;--lilac:#c1b5ed}
 .atlas :is(footer,.sky,#up){display:none!important}
 .atlas main {width:min(1800px,100%)}

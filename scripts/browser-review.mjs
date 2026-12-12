@@ -23,11 +23,16 @@ async function review(label, viewport) {
       const signature = await page.evaluate(() => ({
         links: [...document.querySelectorAll("#menu a")].map(a => [a.pathname,a.textContent]),
         font:getComputedStyle(document.body).fontFamily,
+        background:getComputedStyle(document.documentElement).backgroundColor,
+        headerBackground:getComputedStyle(document.querySelector("header.top")).backgroundColor,
         height:document.querySelector(".top").offsetHeight,
         size:getComputedStyle(document.querySelector("#menu")).fontSize,
       }))
       nav ??= signature
       assert.deepEqual(signature, nav)
+      assert.equal(signature.background,signature.headerBackground)
+      await page.locator('#menu a[href="/About/"] img').evaluate(img=>img.decode())
+      assert.equal(await page.locator('#menu a[href="/About/"] img').getAttribute("src"),"/imgs/author-avatar.jpg")
       if (label === "desktop") assert(parseFloat(nav.size) >= 17)
       assert.equal(await page.locator("#menu a .marker").count(), nav.links.length)
     }
@@ -101,7 +106,28 @@ async function review(label, viewport) {
     for(const route of ["Blog","Muse","About","Archive/high-school/about","Muse/2026-03-04-breakfastchange"]){
       await visit("/"+route+"/")
       await screenshot(page, "blog-"+route.split("/").join("-")+"-"+label)
-      if (route === "About") assert(await page.locator('a[href^="mailto:"]').first().isVisible())
+      if (route === "About") {
+        assert(await page.locator('a[href^="mailto:"]').first().isVisible())
+        const about=await page.locator("article").innerText()
+        assert(about.includes("sophomore, USTCer")&&!about.includes("freshman"))
+        assert(!about.includes("目前准备哪天把头像换了"))
+        const avatar=page.locator('article img[src$="/author-avatar.jpg"]')
+        assert.equal(await avatar.count(),1)
+        const portrait=await avatar.evaluate(async img=>{
+          await img.decode()
+          const rect=img.getBoundingClientRect()
+          return [new URL(img.src).pathname, img.naturalWidth, rect.width,rect.height]
+        })
+        const side=label==="desktop"?96:64
+        assert.deepEqual(portrait,["/imgs/author-avatar.jpg",640,side,side])
+        result.about={portrait,background:nav.background}
+        await page.evaluate(()=>document.documentElement.style.setProperty("--beige-0","#f8f4e6"))
+        await screenshot(page,"blog-About-warm-"+label)
+        await page.evaluate(()=>document.documentElement.style.removeProperty("--beige-0"))
+      }
+      if (route === "Archive/high-school/about") {
+        assert.equal(await page.locator('article img[src$="/author-avatar.jpg"]').count(),0)
+      }
     }
     result.checks.push("shared header, night palette, visible mobile navigation, same-size 3:2 covers in both indexes, full original in article, archive filters, opening the article and image, About and both indexes")
     await page.locator('.tools a[href="/Search/"]').click()

@@ -75,6 +75,14 @@ export async function atlasReview(instance, label, visit, result) {
   assert.equal(await $("#article h2").textContent(),"2024 省选游记：穿越迷雾")
   assert.equal(await $("[data-axis]").count(),5)
   await shot("start");await checkCaption()
+  const paper=()=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor)
+  assert.equal(await paper(),result.about.background)
+  // Changing the shared light palette must also change the canvas.
+  await page.evaluate(()=>document.documentElement.style.setProperty("--beige-0","#f8f4e6"))
+  assert.equal(await paper(),"rgb(248, 244, 230)")
+  await shot("warm")
+  await page.evaluate(()=>document.documentElement.style.removeProperty("--beige-0"))
+  assert.equal(await paper(),result.about.background)
   const mem=await sample(instance,"plot",true)
   const sel=".plate[data-selected]"
   async function verifyDirections(){

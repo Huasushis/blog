@@ -23,7 +23,7 @@ def navigation(section):
     # Pixel navigation icons and palette adapted from Tania Rascia's MIT site.
     markers = {"":"/assets/home-mark.png", "Blog":"/assets/vendor/tania/nav-blog.png",
                "Muse":"/assets/muse.svg", "Topics":"/assets/vendor/tania/nav-projects.png",
-               "Archive":"/assets/vendor/tania/nav-floppy.png", "About":"/assets/hs-avatar.jpg"}
+               "Archive":"/assets/vendor/tania/nav-floppy.png", "About":"/imgs/author-avatar.jpg"}
     links = []
     for key, (label, _) in SECTIONS.items():
         url = f"/{key}/" if key else "/"
