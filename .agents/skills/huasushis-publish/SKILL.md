@@ -29,7 +29,7 @@ description: 为 Huasushis/blog 写稿、修改、预览或发布单篇 Markdown
 
 ## 日常执行
 
-1. 确认仓库和实际远端分支，保护工作区已有改动。使用 `draft/主题` 分支；修改既有草稿时继续原分支。
+1. 确认仓库和实际远端分支，保护工作区已有改动。当前主站仓库公开，草稿分支和附件同样公开。Cloudflare Access 仅保护预览网页。遇到隐私内容先确认受众，不要先提交再问。使用 `draft/主题` 分支；修改既有草稿时继续原分支。
 2. Markdown 使用 `content/Blog/slug/index.md`，Typst 使用同目录 `index.typ` + `post.yaml`。Muse 同理。图片随文章放 `assets/`。新稿保持 `draft: true`；`publish: false` 连预览也不显示。
 3. 核对公式、表格、引用和相对图片路径。内容更新只运行与变更相关的构建检查，不反复跑无关测试。使用现有 workflow 自动构建；无法在本机运行时等远端检查。
 4. 从部署结果和 `scripts/preview_links.py` 的 Summary 获取当前文章的完整链接。优先用工作流给出的分支地址，修改同一稿件时保持分支和文章路径不变。只有单次部署地址时，告知作者该链接只对应这次稿件。若没有匹配项，检查源文件、发布标记和构建的 `_site/posts.json`，不要交付其他稿件。验证响应确实是文章，HTTP 200 也可能是 Access 登录页。

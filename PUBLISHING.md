@@ -6,6 +6,8 @@
 
 同一篇稿件保留原分支和文章路径。工作流优先给出固定的分支预览地址，修改后等部署成功再刷新原链接。若 Cloudflare 只返回单次部署地址，AI 需要在每次修改后给出本次的新链接。正式发布后使用 huasushis.net 上的文章地址。
 
+主站 GitHub 仓库目前公开，草稿分支里的原文和附件也可见。Cloudflare Access 只保护网页预览。涉及隐私的稿件请用 Meta 的受保护文章流程。
+
 ## Markdown
 
 新文章放在 `content/Blog/文章名/index.md`。Muse 使用 `content/Muse/文章名/index.md`。图片放在文章自己的 `assets/` 目录。
