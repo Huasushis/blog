@@ -360,6 +360,35 @@ export async function atlasReview(instance, label, visit, result) {
   const after=await sample(instance,"after",true)
   const rest=await idle(instance,2600)
   result.atlas={mem,after,rest}
+  const reader=$("#preview .reader")
+  if(mobile){
+    assert.equal((await reader.boundingBox()).width,74)
+  }else{
+    result.reader=[]
+    const original=page.viewportSize()
+    // 1913 x 909 screenshot at 125% scaling, then the same screen fullscreen.
+    // Also cover unscaled desktop and the two sides of the former breakpoint.
+    const views=[[1530,727,1.25,"window"],[1530,864,1.25,"full"],
+      [1530,820],[1530,821],[1913,909],[1913,1080],[1440,1000]]
+    try{
+      for(const [width,height,dpr=1,name] of views){
+        await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:dpr,mobile:false})
+        await wait()
+        const bounds=await reader.boundingBox()
+        const link=await $("#article .read").boundingBox()
+        const free=height-bounds.y-bounds.height
+        result.reader.push({width,height,dpr,size:bounds.width,bottomGap:free,linkGap:bounds.y-link.y-link.height})
+        if(name)await shot("reader-"+name)
+        await noPageOverflow(page)
+      }
+      for(const r of result.reader){
+        assert(Math.abs(r.size-240)<1&&r.bottomGap>=0&&r.linkGap>=0,JSON.stringify(r))
+      }
+      result.checks.push("window and fullscreen reader size, clear of article and viewport edges")
+    }finally{
+      await cdp.send("Emulation.setDeviceMetricsOverride",{...original,deviceScaleFactor:1,mobile:false})
+    }
+  }
   result.checks.push("spread pan to a fully readable top frame, reveal clipped frame on tap, manual stacking and peeling, three-axis projection and continuous snap, connected flat map and interruptible walk, toggle selection, gray links, direction coverage and jump, article inertia and return, pivot rails at common origin, promote tabs, zoom hysteresis, trackpad scroll, wheel zoom, axis slice to depth, cancel and pull out individual slices, filters, article preview, idle telemetry")
   if(mobile)result.checks.push("two-pointer touchscreen pinch, touch axis drag")
 }

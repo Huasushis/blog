@@ -85,7 +85,8 @@
 #article .read {font-weight:650;color:var(--berry);display:inline-block;line-height:44px}
 .article-tags {display:flex;flex-wrap:wrap}
 .article-tags button {font-size:.82rem;padding:2px 6px;color:var(--muted)}
-#preview .reader {width:min(calc(100% + 3.55vw),32svh,332px);max-width:none;height:auto;align-self:flex-end;margin:auto -1.76vw 0 0;pointer-events:none}
+/* Match the original 1440px desktop composition even with browser chrome visible. */
+#preview .reader {width:min(100%,240px);height:auto;flex:none;align-self:flex-end;margin:auto -8px 0 0;pointer-events:none}
 #picker {width:min(465px,96vw)}
 #pick {padding:12px 21px 22px}
 #pick p {font-size:.93rem;margin-bottom:13px}
@@ -98,7 +99,7 @@
 #pick .hit {display:flex;text-align:left;width:100%;justify-content:start;gap:12px;white-space:normal;padding:8px 0;border:0;border-bottom:1px solid var(--edge);border-radius:0}
 .hit img {width:68px;flex:none;aspect-ratio:3/2;object-fit:cover}
 .hit time {color:var(--muted);display:block;font: .8rem var(--mono)}
-@media (min-width:901px) and (max-height:820px) {#preview{margin:12px 0} #article {margin:8px 0} #article p{-webkit-line-clamp:4;margin:10px 0} #preview .reader{width:min(23svh,calc(100% + 3.55vw))}}
+@media (min-width:901px) and (max-height:860px) {#preview{margin:12px 0} #article {margin:8px 0} #article p{-webkit-line-clamp:4;margin:10px 0}}
 @media (max-width:1099px) {#stage{height:max(475px,calc(100svh - 171px))}}
 @media(max-width:900px) {
  .atlas #atlas {display:block}
