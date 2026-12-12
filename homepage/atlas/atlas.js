@@ -58,7 +58,7 @@ const dirs=["x","y"]
 let W,H,mobile,O,tab,axes={},zoom,level,chosen,rowsInView=[],filters={},pending=null
 let active=[],grab=null,swipe=null,focusItem=null,dragPhoto=null
 const stacks={},fields={},nodes=new Map()
-let raf=0,dirty=false,previous=0
+let raf=0,dirty=false,previous=0,lastTurn=null
 function current(d){return stacks[d][0]}
 function mainLength(d,count=stacks[d].length) {
   const space=(d==="x"?W-O.x:H-O.y)-(mobile?9:27)
@@ -90,16 +90,16 @@ function bound(k,d) {
 function reset() {
   stacks.x=mobile?["time","size","section"]:["time","size","section","tag"]
   stacks.y=mobile?["kind","tag"]:["kind"]
-  zoom=1;level="print";chosen=initial.id;filters={};pending=null
+  zoom=1;level="print";chosen=initial.id;filters={};pending=null;lastTurn=null
   for(const k in names)fields[k]={power:1,start:k==="time"?initial.time-(mobile?20:36.8):k==="size"?-420:k==="kind"?-1.03:initial.v[k]-.8,float:null}
   refresh()
 }
 function resize(){
   const w=stage.clientWidth,h=stage.clientHeight
   if(w===W && h===H || !w || !h)return
-  const first=!W,oldW=W,oldH=H
+  const first=!W
   W=w;H=h;mobile=w<=650
-  O={x:mobile?66:Math.round(clamp(.095*W,83,123)),y:mobile?51:70}
+  O={x:mobile?66:Math.round(clamp(.095*W,83,123)),y:mobile?64:70}
   tab=mobile?clamp(Math.floor((W-O.x-55)/4),44,60):clamp(Math.floor(W/12),68,86)
   stage.style.setProperty("--cut-x",px(O.x+(mobile?14:21)))
   stage.style.setProperty("--cut-y",px(O.y+23))
@@ -108,13 +108,13 @@ function resize(){
   else{
     for(const k in fields) {
       const f=fields[k].float
-      if(f){f.x*=W/oldW;f.y*=H/oldH;limitAxis(f)}
+      if(f){f.nominal=mainLength(stacks.x.includes(k)?"x":"y");limitAxis(f)}
     }
     request()
   }
 }
 function limitAxis(a){
-  a.x=clamp(a.x,24,W-24);a.y=clamp(a.y,25,H-25)
+  a.x=O.x;a.y=O.y
   const dx=Math.cos(a.angle),dy=Math.sin(a.angle)
   const len=Math.min(Math.abs(dx)<.001?Infinity:((dx>0?W-14:14)-a.x)/dx,
     Math.abs(dy)<.001?Infinity:((dy>0?H-18:18)-a.y)/dy)
@@ -133,11 +133,24 @@ function refresh(){
   if(!rowsInView.includes(rows[chosen]))chosen=rowsInView[0]?.id??-1
   $("count").textContent=rowsInView.length+" 篇"
   $("filter").classList.toggle("on",!!Object.keys(filters).length)
-  $("tokens").replaceChildren()
+  const strip=$("tokens")
+  strip.replaceChildren()
   for(const [k,v] of Object.entries(filters)) {
     const label=summary(k,v)
-    $("tokens").append(button((lists[k]&&label.length>20?names[k]+" · "+v.length:label)+" ×",()=>{delete filters[k];refresh()},"取消 "+label))
+    let short=label
+    if(k==="time"){
+      const [a,b]=v.map(iso)
+      short=a.slice(2).replaceAll("-",".")+(a===b?"":" – "+b.slice(a.slice(0,4)===b.slice(0,4)?5:2).replaceAll("-","."))
+    }else if(lists[k]&&label.length>15)short=v.length>1?v.length+" 项":label.slice(0,14)+"…"
+    const title="解除"+names[k]+"筛选 · "+label+"（也可以拖回画布）"
+    const token=button("",null,title)
+    token.append(make("b",names[k]),make("span",short))
+    token.style.color=ink(k)
+    token.dataset.action="unpin"
+    token.dataset.k=k
+    strip.append(token)
   }
+  strip.scrollLeft=strip.scrollWidth
   preview(); request()
 }
 function preview(){
@@ -263,14 +276,15 @@ $("filter").onclick=()=>filterDialog()
 $("help").onclick=()=>{
   dialog("操作说明")
   for(const [action,explanation] of [
-    ["换轴","点露出的轴签置顶。拖轴线搬动整根轴，拖最前面的轴签旋转。靠近横向或纵向时松手，轴会叠入对应的方向。"],
+    ["换轴","点露出的轴签置顶。拖轴签或轴线，绕同一个原点旋转。靠近横向或纵向时松手，轴会叠入对应的方向。"],
     ["移动和缩放","拖空白处或用触控板双指平移。滚轮、触控板捏合、手机双指缩放都以手势中心为准。拖日期文字移动刻度，指向刻度缩放只改变那根轴。"],
-    ["筛选切片","从轴线内侧的刻度短线拖出一段，再把选段推到左上角斜轴，或点圆心固定。时间与分类同时生效，换轴后保留。点斜轴可修改或清空。"],
+    ["筛选切片","从轴线内侧的刻度拖出一段，推到左上角斜轴，或点圆心固定。不同维度同时生效，换轴后保留。"],
+    ["取回切片","把上方的条件拖回画布，或点一下解除。拉斜轴末端可取回最后一层。拖回顶端松手会保留原来的条件。"],
     ["读文章","点照片预览，拖照片会牵动近邻。数字是同一摞的篇数，点数字可逐篇选。位置按第一枚标签排列，筛选查所有标签。"],
     ["键盘","方向键平移，+ 和 − 缩放，0 复位，/ 查找。Tab 移到轴签按回车选择，按空格交换方向。"]
   ])pick.append(make("h3",action),make("p",explanation))
 }
-// The rail has three hit zones: move the line, scroll its labels, or brush
+// The rail has three hit zones: pivot the line, scroll its labels, or brush
 // the ticks on the inside. Axis labels stay upright when turned vertically.
 const fr=n=>Number(n.toFixed(2))
 const coord=p=>fr(p.x)+","+fr(p.y)
@@ -316,7 +330,7 @@ function drawAxis(a,background=false,exposed=false) {
   const h=vertical?(mobile?21:24):(mobile?19:23)
   if(!background){
     // Broad targets for fingers deliberately extend beyond the fine ink.
-    s+='<rect x="10" y="-11" width="'+Math.max(10,limit-10)+'" height="22" fill="transparent" '+action("move")+'/>'
+    s+='<rect x="10" y="-11" width="'+Math.max(10,limit-10)+'" height="22" fill="transparent" '+action("rotate")+'/>'
     s+='<rect x="12" y="'+(sign<0?9:-h-13)+'" width="'+Math.max(10,limit-12)+'" height="'+(h+5)+'" fill="transparent" '+action("scroll")+'/>'
     const drawY=sign<0?-33:10
     s+='<rect x="10" y="'+drawY+'" width="'+Math.max(10,limit-10)+'" height="23" fill="transparent" '+action("brush")+'/>'
@@ -354,33 +368,32 @@ function drawAxis(a,background=false,exposed=false) {
   s+=circle({x:a.length-pad,y:0},mobile?3:4,c)
   return s+"</g></g>"
 }
-function depthPoint(){return {x:mobile?14:26,y:mobile?12:15}}
+function depthPoint(){return {x:mobile?18:26,y:mobile?16:17}}
 function drawAxes(){
   const focused=document.activeElement?.dataset?.axis
-  const z=depthPoint(),c=pending?"var(--berry)":"var(--muted)"
+  const recent=lastCut()
+  const z=depthPoint(),c=pending?ink(pending.k):recent?ink(recent):"var(--muted)"
   let out=seg(O,z,c,1.5)
-  const count=Object.keys(filters).length
-  for(let j=0;j<4;j++) {
-    const f=[.24,.51,.72,.89][j]
+  for(const f of [.24,.51,.72,.89]) {
     const q={x:mix(O.x,z.x,f),y:mix(O.y,z.y,f)}
     out+=seg({x:q.x-2,y:q.y+3},{x:q.x+2,y:q.y-3},c,1)
   }
-  for(const [i,k] of Object.keys(filters).entries()){
-    const p=(i+1)/(count+1)
-    out+=circle({x:mix(O.x,z.x,p),y:mix(O.y,z.y,p)},4.5,ink(k),ink(k))
+  if(pending)out+=circle(z,8,c,c)
+  else if(recent){
+    out+=circle(z,10,c)
+    out+='<path d="M'+coord(z)+'m-4 -4l8 8m-7 0h7v-7" fill="none" stroke="'+c+'" stroke-width="1.7"/>'
   }
-  if(count||pending)out+=circle(z,7,"var(--berry)",pending?"var(--berry)":"var(--paper)")
-  out+=seg(O,z,"transparent",32,'data-action="depth"')
+  out+=seg(O,z,"transparent",36,'stroke-linecap="round" data-action="depth"')
   let front=""
   for(const d of dirs){
     const a=axes[d],stack=stacks[d]
     for(let i=stack.length-1;i>0;i--){
       const p=parked(d)
       p.dx=Math.cos(p.angle);p.dy=Math.sin(p.angle)
-      const show=i===1 && fields[a.key].float && (dist(a,O)>32 || Math.abs(a.angle-(d==="x"?0:HALF))>.19)
+      const show=i===1 && fields[a.key].float && Math.abs(a.angle-(d==="x"?0:HALF))>.19
       out+=drawAxis({...p,key:stack[i],d,length:p.length+tab*i},!show,show)
     }
-    if(!fields[a.key].float)out+=drawAxis(a)
+    if(!fields[a.key].float || lastTurn!==d)out+=drawAxis(a)
     else front+=drawAxis(a)
   }
   if(grab?.type==="rotate"&&grab.moved){
@@ -430,8 +443,15 @@ function brush(a,from,to){
   hint(format(k,lo)+(lo===hi?"":" – "+format(k,hi))+" · "+count+" 篇　↖ 固定")
   request()
 }
+function lastCut(){return Object.keys(filters).at(-1)}
+function unpin(k){
+  if(!k || !filters[k])return
+  delete filters[k]
+  refresh()
+}
 function pin(){
   if(!pending){filterDialog();return}
+  delete filters[pending.k]
   filters[pending.k]=pending.values
   refresh()
 }
@@ -459,7 +479,7 @@ function bucket(k,d,base){
 // docking. The determinant goes to zero for parallel rails. Avoid dividing
 // by it or collapsing every article onto one line.
 function transition(ax,ay) {
-  const moving=grab?.type==="rotate"?grab.d:fields[ax.key].float?"x":fields[ay.key].float?"y":null
+  const moving=lastTurn&&fields[current(lastTurn)].float?lastTurn:fields[ax.key].float?"x":fields[ay.key].float?"y":null
   if(!moving)return null
   const determinant=Math.abs(ax.dx*ay.dy-ax.dy*ay.dx)
   const t=clamp((.73-determinant)/.54,0,1)
@@ -500,8 +520,8 @@ function plan(){
     const selected=r.id===chosen
     const dx=at(kx,"x",r.v[kx]),dy=at(ky,"y",r.v[ky])
     // The selected card is attached to exact intercepts, irrespective of overlap displacement.
-    let tx=O.x+(ax.x-O.x)+(ay.x-O.x)+ax.dx*dx+ay.dx*dy
-    let ty=O.y+(ax.y-O.y)+(ay.y-O.y)+ax.dy*dx+ay.dy*dy
+    let tx=O.x+ax.dx*dx+ay.dx*dy
+    let ty=O.y+ax.dy*dx+ay.dy*dy
     if(handoff){
       const {t,target:[x,y]}=handoff
       tx=mix(tx,O.x+(r.v[x.k]-fields[x.k].start)*x.unit,t)
@@ -752,7 +772,8 @@ function pair(){
 function clearGrab(){
   dragPhoto?.el.classList.remove("is-held")
   dragPhoto=null
-  stage.classList.remove("pulling")
+  stage.classList.remove("pulling","taking")
+  $("tokens").querySelector(".held")?.classList.remove("held")
   document.getElementById("floating-cut")?.remove()
   grab=null
   if(!pending)hint("")
@@ -777,24 +798,31 @@ function start(e){
   const target=under(e),plate=e.target.closest(".plate")
   if(target?.d && e.pointerType==="mouse")e.preventDefault()
   let type=target?.action??(plate?e.target.closest(".members")?"members":"photo":"pan")
+  if(type==="depth"&&!pending&&lastCut())type="unpin"
   if(e.button===1)type="pan"
   if(e.shiftKey&&target?.d)type="brush"
   const d=target?.d
   const a=d?axis(d):null
   const obj=plate?nodes.get(Number(plate.dataset.id)):null
   const v=target?.value
-  grab={id:e.pointerId,p,last:p,type,d,k:target?.k,a,obj,val:v,
+  const key=type==="unpin"?(target?.k||lastCut()):target?.k
+  grab={id:e.pointerId,p,last:p,type,d,k:key,a,obj,val:v,
     pos:obj?{x:obj.x,y:obj.y}:null,
     from:a?(v==null||v===""?along(a,p):at(a.key,d,Number(v))):0}
   if(!["slice","depth"].includes(type)&&pending){clearBrush();request()}
 }
-function floating(p) {
+function underToken(k){return $("tokens").querySelector('[data-k="'+k+'"]')}
+function takeOut(p){return p.y>O.y+12 && p.x>O.x+8}
+function floating(p,remove=null) {
   let ghost=$("floating-cut")
   if(!ghost){
     ghost=make("span");ghost.id="floating-cut";stage.append(ghost)
-    ghost.textContent=summary(pending.k,pending.values)
+    const k=remove||pending.k
+    ghost.style.color=ink(k)
+    ghost.textContent=summary(k,remove?filters[k]:pending.values)
   }
-  ghost.style.left=px(p.x);ghost.style.top=px(p.y)
+  ghost.style.left=px(clamp(p.x,6,W-ghost.offsetWidth-8))
+  ghost.style.top=px(clamp(p.y,20,H-24))
   ghost.classList.toggle("in-depth",overDepth(p))
 }
 function change(e){
@@ -819,6 +847,17 @@ function change(e){
       g.a=axis(g.d)
       g.type="rotate"
     }
+    if(g.type==="unpin"){
+      const strip=$("tokens")
+      if(g.p.x>O.x && strip.scrollWidth>strip.clientWidth && Math.abs(dx)>Math.abs(dy)*1.4){
+        g.type="strip"
+      }else{
+        stage.classList.add("taking")
+        underToken(g.k)?.classList.add("held")
+        const rest=Object.entries(filters).filter(([key])=>key!==g.k)
+        g.total=rows.filter(r=>rest.every(([k,v])=>matches(r,k,v))).length
+      }
+    }
     if(g.type==="photo"){
       dragPhoto=g.obj
       dragPhoto.el.classList.add("is-held")
@@ -832,21 +871,19 @@ function change(e){
     if(overDepth(p))hint("松手取消拖动")
     else hint("")
     invalidate()
-  }else if(g.type==="move"||g.type==="rotate"){
-    const free={x:a.x,y:a.y,angle:a.angle,nominal:a.nominal??a.length}
-    if(g.type==="move"){
-      // Preserve both endpoints even along the edges of a narrow screen.
-      const ex=a.dx*a.length,ey=a.dy*a.length
-      free.x=clamp(a.x+dx,23-Math.min(0,ex),W-10-Math.max(0,ex))
-      free.y=clamp(a.y+dy,22-Math.min(0,ey),H-19-Math.max(0,ey))
-    }else {
-      free.angle=Math.atan2(p.y-a.y,p.x-a.x)
-      if(free.angle<-.5*Math.PI)free.angle+=2*Math.PI
-      const snap=snapDir(free.angle)
-      hint(snap?"松手叠到"+(snap==="x"?"横轴":"纵轴"):Math.round(free.angle*180/Math.PI)+"°")
-    }
+  }else if(g.type==="rotate"){
+    const angle=clamp(Math.atan2(p.y-O.y,p.x-O.x),0,HALF)
+    const free={angle,nominal:mainLength(g.d)}
+    const snap=snapDir(angle)
+    hint(snap?"松手叠到"+(snap==="x"?"横轴":"纵轴"):Math.round(angle*180/Math.PI)+"°")
+    lastTurn=g.d
     limitAxis(free)
     fields[g.k].float=free;request()
+  }else if(g.type==="strip"){
+    $("tokens").scrollLeft-=p.x-g.last.x
+  }else if(g.type==="unpin"){
+    floating(p,g.k)
+    hint(takeOut(p)?"松手解除"+names[g.k]+" · "+g.total+" 篇":"↘ 拖回画布")
   }else if(g.type==="brush"){
     if(!pending||Math.abs(normal(a,p))<38&&!overDepth(p))brush(a,g.from,along(a,p))
     if(overDepth(p)||Math.abs(normal(a,p))>38)floating(p)
@@ -858,6 +895,7 @@ function tap(g,e){
   const {k,type,d,obj,a}=g
   if(type==="promote")promote(d,k)
   else if(type==="rotate")filterDialog(k)
+  else if(type==="unpin")unpin(k)
   else if(type==="depth"||type==="slice")pin()
   else if(type==="members")index(obj.items,true)
   else if(type==="photo"){
@@ -884,16 +922,15 @@ function finish(e){
   if(!grab||grab.id!==e.pointerId)return
   const g=grab,p=local(e)
   if(e.type==="pointercancel"||e.type==="lostpointercapture"){
-    if(g.moved&&["move","rotate"].includes(g.type))fields[g.k].float=g.a.nominal?g.a:null
+    if(g.moved&&g.type==="rotate")fields[g.k].float=g.a.nominal?g.a:null
     clearBrush();clearGrab();request();return
   }
   if(!g.moved)tap(g,e)
   else if(g.type==="rotate"){
     const target=snapDir(fields[g.k].float.angle)
     if(target)dock(g.d,target)
-  }else if(g.type==="move"){
-    const a=fields[g.k].float
-    if(dist(a,O)<24)dock(g.d,snapDir(a.angle)||g.d)
+  }else if(g.type==="unpin"){
+    if(takeOut(p))unpin(g.k)
   }else if((g.type==="slice"||g.type==="brush")&&pending&&overDepth(p))pin()
   clearGrab()
 }
@@ -902,6 +939,7 @@ stage.addEventListener("pointermove",change)
 for(const type of ["pointerup","pointercancel","lostpointercapture"])stage.addEventListener(type,finish)
 stage.addEventListener("click",e=>{
   if(e.detail!==0)return
+  if(under(e)?.action==="unpin"){unpin(under(e).k);return}
   const el=e.target.closest(".plate")
   if(el){
     const obj=nodes.get(Number(el.dataset.id))
@@ -913,6 +951,7 @@ stage.addEventListener("wheel",e=>{
   if(e.metaKey||e.altKey||grab||swipe||safariScale)return
   e.preventDefault()
   const p=local(e),hit=under(e)
+  if(hit?.action==="unpin"){$("tokens").scrollLeft+=e.deltaX||e.deltaY;return}
   const d=hit?.d||null,delta=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*H:e.deltaY
   // A trackpad pinch on Chromium produces ctrl+wheel. Plain pixel deltas
   // on two axes are a pan. A notched wheel normally reports lines or ~100px.

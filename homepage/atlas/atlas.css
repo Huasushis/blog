@@ -60,8 +60,17 @@
 #controls button,.info button,#pick button,.article-tags button {min-height:44px;min-width:44px;padding:4px 9px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:5px;white-space:nowrap;flex:none}
 #controls button:hover,.info button:hover,#pick button:hover,.article-tags button:hover,#pick button[aria-pressed=true] {color:var(--berry);background:var(--soft)}
 #controls svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#tokens {display:flex;gap:5px;overflow:auto;scrollbar-width:thin;margin-right:auto}
-#tokens button,#filter.on,#category,.article-tags button {color:var(--berry)}
+#filter {margin-right:auto}
+#filter.on,#category,.article-tags button {color:var(--berry)}
+#tokens {position:absolute;top:0;left:48px;right:10px;z-index:7;display:flex;gap:16px;
+ overflow:auto;scrollbar-width:none;width:max-content;max-width:calc(100% - 58px)}
+#tokens::-webkit-scrollbar {display:none}
+#tokens button {height:35px;padding:0 3px;flex:none;display:flex;align-items:center;gap:7px;
+ font-size:14px;white-space:nowrap;cursor:grab;border-bottom:1px solid currentColor}
+#tokens button::before {content:"";width:4px;height:12px;border-inline:1px solid currentColor}
+#tokens button:hover,#tokens button:focus-visible {background:var(--soft)}
+#tokens button.held {opacity:.35;border-bottom-style:dashed}
+#tokens button span {font-variant-numeric:tabular-nums}
 #zoom {font-family:var(--mono);font-size:.90rem}
 #preview {position:relative;margin:32px 0 22px;border-left:1px solid var(--edge);padding:0 clamp(16px,2.2vw,40px);display:flex;flex-direction:column;min-width:0}
 .info {color:var(--muted);font-size:.9rem}
@@ -106,10 +115,12 @@
  #article h2 {text-wrap:balance;font-size:1.12rem;line-height:1.35;white-space:normal}
  #article p,.article-tags {display:none}
  #article .read {font-size:.95rem}
- #tokens {max-width:130px}
- #tokens button{font-size:.8rem}
 }
-@media(max-width:520px){#tokens{max-width:0}#filter.on::after{content:"";width:6px;height:6px;border-radius:100%;background:currentColor}#preview{padding-right:77px}#preview .reader{width:74px}}
+@media(max-width:650px){
+ #tokens {left:36px;right:6px;gap:10px;max-width:calc(100% - 42px)}
+ #tokens button {height:33px;font-size:12px;gap:4px}
+}
+@media(max-width:520px){#preview{padding-right:77px}#preview .reader{width:74px}}
 @media(max-width:365px){#count{display:none}#controls{padding:0 4px}#controls button{min-width:42px}#preview{padding-right:62px}#preview .reader{width:60px}}
 @media(prefers-reduced-motion:reduce) {.atlas .wrap *{transition:none!important}}
 
@@ -124,14 +135,9 @@
 
 #axes g[data-axis]:focus {outline:none}
 #axes g[data-axis]:focus-visible .slip {stroke-width:3}
-@media(max-width:520px) {
-  #controls {height:auto;min-height:46px;flex-wrap:wrap}
-  #tokens {order:-1;max-width:100%;flex-basis:100%}
-  #tokens:empty {display:none}
-  #filter {margin-right:auto}
-  #tokens button {min-height:32px}
-}
 
 #article h2 span {display:inline-block}
 @media(min-width:901px) {#preview h2 span {display:block}}
-#stage.pulling #readout {bottom:auto;top:4px;left:auto;right:12px;translate:0 0}
+#stage.pulling:not(.taking) #readout {bottom:auto;top:4px;left:auto;right:12px;translate:0 0}
+#stage.taking #readout {width:max-content}
+#stage.taking #floating-cut {transform:translate(0,-25px) rotate(-5deg)}
