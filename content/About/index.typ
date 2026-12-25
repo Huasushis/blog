@@ -31,3 +31,12 @@
 ]
 
 我的 icon 设计巅峰可能是初中时创建的一个 Organization，叫做 #link("https://github.com/Etoile-Studio")[骅鹒工作室 / Etoile Studio] 的，虽然很遗憾这个 org 最后啥也没干。
+
+== 友人
+
+#tufted.margin-note[
+  #link("https://pigeon-blog-4es.pages.dev/")[#image("../imgs/pigeon-avatar.jpg", width: 64pt, alt: "pigeon的拟态日常头像")]
+]
+// 头像来源：https://pigeon-blog-4es.pages.dev/avatar.jpg
+#link("https://pigeon-blog-4es.pages.dev/")[*pigeon的拟态日常*]\
+在你面前一步之遥，有着更宽广的世界。
