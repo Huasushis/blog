@@ -40,3 +40,9 @@
 // 头像来源：https://pigeon-blog-4es.pages.dev/avatar.jpg
 #link("https://pigeon-blog-4es.pages.dev/")[*pigeon的拟态日常*]\
 在你面前一步之遥，有着更宽广的世界。
+
+#tufted.margin-note[
+  #link("https://www.cnblogs.com/alloverzyt")[#image("../imgs/alloverzyt-avatar.jpg", width: 64pt, alt: "Alloverzyt 的头像")]
+]
+#link("https://www.cnblogs.com/alloverzyt")[*Alloverzyt*]\
+爱好儒释道，喜欢思考，喜欢群友的软糯的群主。
