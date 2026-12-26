@@ -107,9 +107,12 @@
     const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const escaped = [...new Set(terms)].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^\x24{}()|[\]\\]/g,"\\$&"));
     const pattern = escaped.length ? new RegExp(escaped.join("|"), "giu") : null;
-    const matched = catalog.filter(p => (!scope.value ||
-      (p.pack ? scope.value === "Archive" || scope.value === "pack-" + p.pack : p.section === scope.value)) &&
-      terms.every(t => p.index.includes(t)));
+    const withinScope = p => {
+      if (!scope.value) return true;
+      if (scope.value.startsWith("series-")) return p.series?.some(s => "series-" + s.slug === scope.value);
+      return p.pack ? scope.value === "Archive" || scope.value === "pack-" + p.pack : p.section === scope.value;
+    };
+    const matched = catalog.filter(p => withinScope(p) && terms.every(t => p.index.includes(t)));
     const fragment = document.createDocumentFragment();
     for (const p of matched) {
       const a = document.createElement("a"), text = document.createElement("span"), small = document.createElement("small");
@@ -143,7 +146,7 @@
   scope.addEventListener("change", search);
   status.textContent = "搜索索引加载中…";
   fetch("/search.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
-    catalog = data.map(p => ({...p, text:(p.text||"").replace(/\s+/g," "), index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.tags||[])].join(" ").toLowerCase()}));
+    catalog = data.map(p => ({...p, text:(p.text||"").replace(/\s+/g," "), index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.series||[]).map(s=>s.title),...(p.tags||[])].join(" ").toLowerCase()}));
     search();
   }).catch(() => status.textContent = "搜索索引加载失败，请刷新重试。");
 })();

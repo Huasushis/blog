@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from site_settings import ORIGIN
-from homepage import archives, share
+from homepage import archives, series, share
 from homepage.metadata import modified
 from homepage import render_indexes, render_reader, render_legacy
 from authoring import cover_path, metadata, sources, stamp, validate
@@ -112,8 +112,11 @@ def finalize(site):
     prune_unpublished(site)
     build_markdown(site)
     manifest, members = archives.load()
-    posts = []
-    for source in sources():
+    archive, aliases = archives.snapshots(manifest)
+    files = list(sources())
+    config = series.load(files, archive)
+    posts, pages = [], []
+    for source in files:
         section = source.parts[1]
         target = site / source.relative_to("content").with_suffix(".html")
         if not visible(source):
@@ -143,22 +146,24 @@ def finalize(site):
             post["modified"] = changed
         add_cover(post, source, data)
         archives.assign(post, members.get("/" + source.parent.relative_to("content").as_posix() + "/"), manifest)
+        posts.append(post)
+        pages.append((target, post))
+    groups = series.collect(config, posts + archive, preview=PREVIEW)
+    for target, post in pages:
         raw = target.read_text(encoding="utf-8")
         rendered = render_reader(raw, post["url"], post)
         soup = BeautifulSoup(rendered, "html.parser")
         post["text"] = soup.article.get_text(" ", strip=True)
-        posts.append(post)
         target.write_text(rendered, encoding="utf-8")
     about = site / "About/index.html"
     if about.is_file():
         about.write_text(render_reader(about.read_text(encoding="utf-8"), "/About/"), encoding="utf-8")
     posts.sort(key=lambda p: (p["pinned"],stamp(p["date"]),p["url"]),reverse=True)
-    archive, aliases = archives.snapshots(manifest)
     render_legacy(site, archive, aliases)
     catalog = posts + archive
     (site/"search.json").write_text(json.dumps(catalog,ensure_ascii=False),encoding="utf-8")
     (site/"posts.json").write_text(json.dumps(posts,ensure_ascii=False),encoding="utf-8")
-    render_indexes(site, posts, archive, manifest)
+    render_indexes(site, posts, archive, manifest, groups)
     from homepage.atlas import render_atlas
     render_atlas(site, catalog)
     share.generate(site, catalog)

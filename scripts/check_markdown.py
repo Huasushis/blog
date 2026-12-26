@@ -56,6 +56,21 @@ second:
   title: Two
   articles: [/Blog/markdown-check/]
 """)
+    series_file = root / "homepage/series.yaml"
+    series_file.write_text("""lessons:
+  title: "A & B"
+  mode: book
+  articles: [/Blog/test-0/, /Muse/test-typst/, /Blog/markdown-check/]
+notes:
+  title: Notes
+  mode: topic
+  articles: [/Blog/test-0/, /Blog/markdown-check/]
+series-draft:
+  title: Preview series only
+  mode: topic
+  draft: true
+  articles: [/Muse/test-typst/]
+""")
     for i in range(7):
         item = root/f"content/Blog/test-{i}"
         item.mkdir()
@@ -127,6 +142,18 @@ $$
     assert "Test" not in BeautifulSoup((site/"Muse/index.html").read_text(encoding="utf-8"),"html.parser").main.get_text()
     assert len(BeautifulSoup((site/"Archive/index.html").read_text(encoding="utf-8"),"html.parser").select(".pack"))==2
     assert (site/"Archive/second/index.html").exists() and (site/"Page/2/index.html").exists()
+    def series_links(slug, selector):
+        path = site / "Series" / slug / "index.html"
+        s = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        return [a["href"] for a in s.select(selector)]
+    assert series_links("lessons", ".chapters .post") == [
+        "/Blog/test-0/", "/Muse/test-typst/", "/Blog/markdown-check/"]
+    assert series_links("notes", ".grid .album") == ["/Blog/markdown-check/", "/Blog/test-0/"]
+    assert [a["href"] for a in typ_soup.select(".chapter-links a")] == [
+        "/Blog/test-0/", "/Series/lessons/", "/Blog/markdown-check/"]
+    assert "A & B" in typ_soup.select_one('a[href="/Series/lessons/"]').get_text()
+    assert len(soup.select('.byline a[href^="/Series/"]')) == 2
+    assert (site/"Series/series-draft/index.html").exists()
     seen = []
     for page in ("index.html","Page/2/index.html"):
         seen.extend(a["href"] for a in BeautifulSoup((site/page).read_text(encoding="utf-8"),"html.parser").select(".posts .post:not(.extra)"))
@@ -145,6 +172,15 @@ $$
     assert not (root/"_site/Blog/markdown-check/assets/test.txt").exists()
     assert not (root/"_site/Blog/markdown-check/assets/deep/nested/test.txt").exists()
     assert "Markdown verification fixture" not in (root/"_site/search.json").read_text(encoding="utf-8")
+    assert not (site/"Series/notes/index.html").exists()
+    assert not (site/"Series/series-draft/index.html").exists()
+    assert series_links("lessons",".chapters .post") == ["/Muse/test-typst/"]
+    visible = typ_page.read_text(encoding="utf-8")
+    assert "1 / 1" in visible and "markdown-check" not in visible
+    for target in ("search.json","Series/index.html","Series/lessons/index.html","sitemap.xml","Search/index.html"):
+        published = (site/target).read_text(encoding="utf-8")
+        assert "series-draft" not in published and "markdown-check" not in published
+    print("Verified series order, cross-format chapter links, topic sort and draft isolation")
     assert not (root/"_site/Archive/second/index.html").exists()
     assert not (root/"_site/Page/2/index.html").exists()
     assert "second" not in (root/"_site/Archive/index.html").read_text(encoding="utf-8")
@@ -158,6 +194,14 @@ $$
         assert (result.returncode == 0) == ok, result.stdout + result.stderr
         return result.stdout
 
+    for bad in ("[/Blog/test-0/, /Blog/%74est-0/]", "[/Blog/missing/]"):
+        series_file.write_text(f"broken:\n  title: Broken\n  mode: book\n  articles: {bad}\n")
+        cli("check", ok=False)
+    series_file.write_text("{}\n")
+    build()
+    assert not (site/"Series/index.html").exists()
+    assert not (site/"Series/lessons/index.html").exists()
+    assert "/Series/" not in (site/"index.html").read_text(encoding="utf-8")
     cli("new","Blog/handwritten","--title","A: x --- y","--format","md")
     cli("new","Blog/handwritten","--title","overwrite",ok=False)
     cli("new","Blog/../outside","--title","escape",ok=False)

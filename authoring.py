@@ -98,9 +98,10 @@ def sources():
 
 
 def check():
-    from homepage import archives
+    from homepage import archives, series
     manifest, _ = archives.load()
-    archives.snapshots(manifest)
+    snapshot, _ = archives.snapshots(manifest)
+    series.load(sources(), snapshot)
     count = 0
     for source in sources():
         data, _ = metadata(source)
@@ -109,7 +110,7 @@ def check():
         if unknown:
             print(f"{source} 未识别的元数据字段 {sorted(map(str, unknown))}")
         count += 1
-    print(f"已检查 {count} 份稿件的元数据、头图路径和归档清单。")
+    print(f"已检查 {count} 份稿件的元数据、头图路径、归档和系列清单。")
 
 
 def article_path(value):
