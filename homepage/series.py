@@ -43,6 +43,11 @@ def load(sources, archive):
     return data
 
 
+def _published(post):
+    date = datetime.fromisoformat(post["date"].replace("Z", "+00:00"))
+    return date if date.tzinfo else date.replace(tzinfo=timezone.utc)
+
+
 def collect(config, catalog, *, preview):
     """Filter before numbering. Never emit a reference to an unpublished page."""
     visible = {unquote(post["url"]): post for post in catalog}
@@ -50,14 +55,15 @@ def collect(config, catalog, *, preview):
     for slug, spec in config.items():
         if spec.get("draft") and not preview:
             continue
-        entries = [visible[unquote(path)] for path in spec["articles"] if unquote(path) in visible]
+        paths = map(unquote, spec["articles"])
+        entries = [visible[path] for path in paths if path in visible]
         if not entries:
             continue
         book = spec["mode"] == "book"
         if not book:
-            entries.sort(key=lambda p: datetime.fromisoformat(p["date"].replace("Z", "+00:00"))
-                         .astimezone(timezone.utc), reverse=True)
-        groups[slug] = {**spec, "entries": entries}
+            entries.sort(key=_published, reverse=True)
+        preview_only = bool(spec.get("draft")) or all(p.get("draft") for p in entries)
+        groups[slug] = {**spec, "entries": entries, "preview_only": preview_only}
         for index, post in enumerate(entries):
             ref = dict(slug=slug, title=spec["title"])
             if book:

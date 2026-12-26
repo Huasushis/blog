@@ -145,7 +145,7 @@
   query.addEventListener("input", search);
   scope.addEventListener("change", search);
   status.textContent = "搜索索引加载中…";
-  fetch("/search.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
+  fetch("/search.json", {cache:"no-cache"}).then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
     catalog = data.map(p => ({...p, text:(p.text||"").replace(/\s+/g," "), index:[p.title,p.description,p.text,p.category,p.packTitle,...(p.series||[]).map(s=>s.title),...(p.tags||[])].join(" ").toLowerCase()}));
     search();
   }).catch(() => status.textContent = "搜索索引加载失败，请刷新重试。");

@@ -35,7 +35,7 @@ if (existsSync("_site/Series/index.html")) {
           if (tested.has(type)) continue
           tested.add(type)
           await shot(type)
-          const items = page.locator(".chapters .post, .grid .album")
+          const items = page.locator(".posts .post, .grid .album")
           const members = await items.evaluateAll(nodes=>nodes.map(a=>a.href))
           assert(members.length && members.length===new Set(members).size)
           await page.locator('a[href^="/Search/?scope=series-"]').click()

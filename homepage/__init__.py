@@ -1,5 +1,6 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
 from datetime import datetime
+from hashlib import sha256
 from itertools import groupby, islice
 from html import escape as e
 from pathlib import Path
@@ -14,6 +15,15 @@ SECTIONS = {
     "Topics": ("主题", "tags"), "Archive": ("归档", "box-archive"), "About": ("关于", "user"),
 }
 SEARCH = '<a class="tool" href="/Search/" title="搜索" aria-label="搜索">{}</a>'
+
+
+def asset_url(filename):
+    # A reader can revisit the search page with several hours of old JS cached.
+    path = Path(__file__).resolve().parents[1] / "assets" / filename
+    return f"/assets/{filename}?v={sha256(path.read_bytes()).hexdigest()[:12]}"
+
+
+SITE_JS, SITE_CSS = asset_url("site.js"), asset_url("site.css")
 
 
 def icon(name):
@@ -46,16 +56,16 @@ def navigation(section):
 </div></header>"""
 
 
-def page(title, path, mast, body, *, meta="", kind="", record=None, description="", marker=""):
+def page(title, path, mast, body, *, meta="", kind="", record=None, description="", marker="", noindex=False):
     section = path.strip("/").split("/")[0]
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{marker}{head(title, path, record, description)}
+{marker}{head(title, path, record, description, noindex=noindex)}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <link rel="icon" href="/assets/favicon.ico">{meta}
-<script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
-<script defer src="/assets/site.js"></script></head><body class="{kind}">
+<script src="/assets/palette.js"></script><link rel="stylesheet" href="{SITE_CSS}">
+<script defer src="{SITE_JS}"></script></head><body class="{kind}">
 {navigation("" if section == "Page" else section)}<main><div class="sky"><div class="mast">{mast}</div></div>
 <div class="wrap">{body}</div></main>
 <footer><span>© Huasushis</span><span>建于乙巳年岁除</span>
@@ -190,7 +200,8 @@ def render_series(groups, save):
     if not groups:
         return
     save("Series", "系列", "<h1>系列</h1>", series_directory(groups),
-         description=f'{SITE_NAME}的系列文章。{listed(list(groups.values()))}。')
+         description=f'{SITE_NAME}的系列文章。{listed(list(groups.values()))}。',
+         noindex=all(group["preview_only"] for group in groups.values()))
     for slug, group in groups.items():
         entries = group["entries"]
         title = group["title"]
@@ -203,11 +214,14 @@ def render_series(groups, save):
         if book:
             items = "".join(post_card(p, chapter=i) for i, p in enumerate(entries, 1))
             body = f'<div class="posts chapters">{items}</div>'
-        else:
+        elif any(p.get("cover") for p in entries):
             items = "".join(archive_card(p, i < 3) for i, p in enumerate(entries))
             body = f'<div class="grid">{items}</div>'
+        else:
+            body = collection(entries)
         save("Series/" + slug, title, mast, bar + body,
-             description=detail or f"{title}，{count}。{listed(entries)}。")
+             description=detail or f"{title}，{count}。{listed(entries)}。",
+             noindex=group["preview_only"])
 
 
 def series_navigation(post):
@@ -232,7 +246,7 @@ def series_navigation(post):
 
 
 def render_indexes(site, posts, archive, manifest, series):
-    # A draft-only pack or the last page can disappear between two incremental builds.
+    # A series, draft-only pack or last page can disappear between incremental builds.
     # Remove only the index files this renderer marked, never the archived articles.
     for pattern in ("Page/*/index.html", "Archive/*/index.html", "Series/index.html", "Series/*/index.html",
                     "Photos/index.html", "Photos/*/index.html"):
@@ -242,14 +256,14 @@ def render_indexes(site, posts, archive, manifest, series):
                     if '<meta name="generated-index"' in handle.read(800):
                         previous.unlink()
 
-    def save(key, title, mast, body, kind="", description=""):
+    def save(key, title, mast, body, kind="", description="", noindex=False):
         marker = ""
         if key == "Series" or key.startswith(("Page/", "Archive/", "Series/")):
             marker = '<meta name="generated-index" content="catalog">'
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(page(title, f"/{key}/" if key else "/", mast, body,
-                               description=description, marker=marker, kind=kind), encoding="utf-8")
+                               description=description, marker=marker, kind=kind, noindex=noindex), encoding="utf-8")
 
     render_series(series, save)
     entries = [p for p in posts + archive if p.get("pack") and not p.get("packAbout")]

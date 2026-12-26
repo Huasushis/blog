@@ -53,6 +53,37 @@ cover_alt: 海堤尽头的灯塔
 
 搜索和分享默认沿用文章摘要。需要一个更完整的说明时，可在 Markdown 文件头或 Typst 的 `post.yaml` 中写 `seo_description`。这会更新网页元信息和 RSS，站内列表摘要与正文保持原样。[查看尺寸和排查办法](docs/maintaining.md#搜索与分享预览)。
 
+## 系列
+
+把系列名称、篇目和顺序告诉 AI 即可。例如“给《线性映射》建一个分章系列，把这篇插到第二章后面”，或者“把这篇也放进乐理专题”。同一篇可以加入多个系列，原网址、栏目、归档和首页排序保持不变。
+
+手动操作时在 [homepage/series.yaml](homepage/series.yaml) 写一次清单。下例的文章路径需要换成实际站内路径。
+
+```yaml
+linear-maps:
+  title: 线性映射
+  mode: book
+  draft: true
+  articles:
+    - /Blog/vector-spaces/
+    - /Blog/kernels/
+
+music:
+  title: 乐理笔记
+  mode: topic
+  draft: true
+  articles:
+    - /Muse/intervals/
+    - /Blog/frequencies/
+```
+
+- 系列地址由开头的小写英文、数字和连字符组成。例如 `linear-maps` 对应 `/Series/linear-maps/`。改显示名只需改 `title`。可用 `description` 添加一段自己的简介。
+- 分章系列用 `book`。按阅读顺序排列 `articles`。中途插章只需插入一行，构建时按可见篇目重排章号和前后链接。
+- 长期专题用 `topic`。每次收录文章时追加原文路径，页面按首次发布时间倒序排列。全部文章都没有头图时显示紧凑列表。
+- Blog、Muse、旧站快照可混排。写文章的站内规范路径，包括首尾斜线。中文可直接写，含特殊符号时给整行路径加引号。同一系列中一篇只填一次。
+- 运行 `uv run build.py check` 检查路径。用 `uv run build.py build --drafts` 查看草稿版。系列清单的 `draft: true` 仅隐藏系列关系，原文可见性另由每篇自己的发布设置决定。正式站不显示草稿篇目、空系列和只含草稿的系列。发布系列时将该系列的 `draft` 改成 `false`。
+- `/Series/` 是总目录。目录里有可见系列时，首页「按分类」旁边、文章页和 Muse 栏目页都会出现入口。读者也能从单篇文章标题下方直接回到所属系列。
+
 ## 按阶段归档
 
 归档只在作者指定时进行。给 AI 阶段名称和文章范围，核对入选清单后把文章的原网址列到 [homepage/archives.yaml](homepage/archives.yaml)。例如，以下示意把两篇文章收进一个包。

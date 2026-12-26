@@ -58,7 +58,7 @@ def description_for(path, title, record):
     }.get(path, f"{title} · {SITE_NAME}")
 
 
-def head(title, path, record=None, description=""):
+def head(title, path, record=None, description="", *, noindex=False):
     home = path == "/"
     about = path == "/About/" or bool(record and record.get("packAbout"))
     article = bool(record and not about)
@@ -85,7 +85,7 @@ def head(title, path, record=None, description=""):
 
     tag("description", summary)
     tag("author", AUTHOR)
-    excluded = path == "/Search/" or bool(record and record.get("draft"))
+    excluded = noindex or path == "/Search/" or bool(record and record.get("draft"))
     tag("robots", "noindex,follow" if excluded else "max-image-preview:large")
     tag("og:locale", "zh_CN")
     tag("og:site_name", SITE_NAME)

@@ -65,6 +65,10 @@ notes:
   title: Notes
   mode: topic
   articles: [/Blog/test-0/, /Blog/markdown-check/]
+plain:
+  title: Plain
+  mode: topic
+  articles: [/Blog/test-1/, /Blog/test-2/]
 series-draft:
   title: Preview series only
   mode: topic
@@ -149,11 +153,16 @@ $$
     assert series_links("lessons", ".chapters .post") == [
         "/Blog/test-0/", "/Muse/test-typst/", "/Blog/markdown-check/"]
     assert series_links("notes", ".grid .album") == ["/Blog/markdown-check/", "/Blog/test-0/"]
+    assert series_links("plain", ".posts .post") == ["/Blog/test-2/", "/Blog/test-1/"]
+    assert not series_links("plain", ".grid .album")
     assert [a["href"] for a in typ_soup.select(".chapter-links a")] == [
         "/Blog/test-0/", "/Series/lessons/", "/Blog/markdown-check/"]
     assert "A & B" in typ_soup.select_one('a[href="/Series/lessons/"]').get_text()
     assert len(soup.select('.byline a[href^="/Series/"]')) == 2
     assert (site/"Series/series-draft/index.html").exists()
+    sitemap = (site/"sitemap.xml").read_text(encoding="utf-8")
+    assert "/Series/lessons/" in sitemap and "/Series/series-draft/" not in sitemap
+    assert "/Series/plain/" not in sitemap
     seen = []
     for page in ("index.html","Page/2/index.html"):
         seen.extend(a["href"] for a in BeautifulSoup((site/page).read_text(encoding="utf-8"),"html.parser").select(".posts .post:not(.extra)"))

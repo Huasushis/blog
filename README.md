@@ -46,6 +46,7 @@ uv run build.py preview Muse/music
 | --- | --- |
 | 编辑专业文章、随笔、个人介绍 | [Blog](content/Blog)、[Muse](content/Muse)、[About](content/About/index.typ) |
 | 找表格、公式、脚注、头图、外部包示例 | [语法对照和兼容范围](docs/formats.md) |
+| 新建分章系列或长期专题 | [系列清单](homepage/series.yaml)和[写作步骤](PUBLISHING.md#系列) |
 | 按人生阶段收录旧文章 | [归档清单](homepage/archives.yaml)和[操作说明](PUBLISHING.md) |
 | 改字段校验、新建命令或编译缓存 | [authoring.py](authoring.py)、[typst_backend.py](typst_backend.py) |
 | 改 Markdown 解析、索引和站点页面 | [publishing.py](publishing.py)、[homepage](homepage/)、[样式](assets/site.css) |
