@@ -113,6 +113,11 @@
       return p.pack ? scope.value === "Archive" || scope.value === "pack-" + p.pack : p.section === scope.value;
     };
     const matched = catalog.filter(p => withinScope(p) && terms.every(t => p.index.includes(t)));
+    if (scope.value.startsWith("series-")) {
+      const chapter = p => p.series.find(s => "series-" + s.slug === scope.value).chapter;
+      if (matched.length && chapter(matched[0])) matched.sort((a,b) => chapter(a) - chapter(b));
+      else matched.sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+    }
     const fragment = document.createDocumentFragment();
     for (const p of matched) {
       const a = document.createElement("a"), text = document.createElement("span"), small = document.createElement("small");

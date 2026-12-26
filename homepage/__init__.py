@@ -315,7 +315,9 @@ def render_indexes(site, posts, archive, manifest, series):
              description=f"{title}归档，{years(entries)} 年，共 {len(entries)} 篇。{listed(entries)}。")
     options = ''.join(f'<option value="{k}">{SECTIONS[k][0]}</option>' for k in ["Blog","Muse","Archive"])
     options += ''.join(f'<option value="pack-{slug}">↳ {e(manifest[slug]["title"])}</option>' for slug in groups)
-    options += ''.join(f'<option value="series-{slug}">系列 · {e(item["title"])}</option>' for slug, item in series.items())
+    if series:
+        scopes = ''.join(f'<option value="series-{slug}">{e(item["title"])}</option>' for slug, item in series.items())
+        options += f'<optgroup label="系列">{scopes}</optgroup>'
     save("Search", "搜索", "<h1>搜索</h1>", f"""<div class="search surface"><div class="field">
 {icon("magnifying-glass")}<input id="query" type="text" role="searchbox" autocomplete="off" aria-label="搜索全文" placeholder="搜索标题或正文">
 {button("xmark","清除搜索",'id="clear"')}<select id="scope" aria-label="搜索范围"><option value="">全部</option>{options}</select></div>

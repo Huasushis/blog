@@ -167,7 +167,7 @@ footer span+span { margin-right:auto }
 .field { padding:5px 10px 5px 16px; border:1px solid var(--edge); background:var(--canvas); border-radius:6px }
 .field:focus-within { border-color:var(--teal) }
 .field input { width:100%; min-width:0 }
-#scope { max-width:45% }
+#scope { max-width:45%; text-overflow:ellipsis }
 .field input:focus { outline:none }
 .field select { appearance:none; background:var(--paper) url(/assets/icons/chevron-down.svg) no-repeat right 10px center/13px; padding:9px 30px 9px 10px; border-radius:9px; border:1px solid var(--edge) }
 #search-status { margin:14px 0; color:var(--muted) }

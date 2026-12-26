@@ -42,6 +42,7 @@ if (existsSync("_site/Series/index.html")) {
           await page.waitForFunction(n=>document.querySelectorAll("#search-results a").length===n,members.length)
           const hits = await page.locator("#search-results a").evaluateAll(nodes=>nodes.map(a=>a.href))
           assert.deepEqual(new Set(hits),new Set(members))
+          if (type==="book") assert.deepEqual(hits,members,"Book search follows chapter order")
           await shot("search-"+type)
           const index = type==="book" && members.length>=3 ? 1 : 0
           await page.goto(members[index])
