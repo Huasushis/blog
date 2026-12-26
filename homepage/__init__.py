@@ -1,5 +1,6 @@
 """Shared presentation for the two writing formats and the historical HTML snapshot."""
 from datetime import datetime
+from hashlib import sha256
 from itertools import groupby, islice
 from html import escape as e
 from pathlib import Path
@@ -14,6 +15,15 @@ SECTIONS = {
     "Topics": ("主题", "tags"), "Archive": ("归档", "box-archive"), "About": ("关于", "user"),
 }
 SEARCH = '<a class="tool" href="/Search/" title="搜索" aria-label="搜索">{}</a>'
+
+
+def asset_url(filename):
+    # A reader can revisit the search page with several hours of old JS cached.
+    path = Path(__file__).resolve().parents[1] / "assets" / filename
+    return f"/assets/{filename}?v={sha256(path.read_bytes()).hexdigest()[:12]}"
+
+
+SITE_JS, SITE_CSS = asset_url("site.js"), asset_url("site.css")
 
 
 def icon(name):
@@ -46,16 +56,16 @@ def navigation(section):
 </div></header>"""
 
 
-def page(title, path, mast, body, *, meta="", kind="", record=None, description="", marker=""):
+def page(title, path, mast, body, *, meta="", kind="", record=None, description="", marker="", noindex=False):
     section = path.strip("/").split("/")[0]
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{marker}{head(title, path, record, description)}
+{marker}{head(title, path, record, description, noindex=noindex)}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <link rel="icon" href="/assets/favicon.ico">{meta}
-<script src="/assets/palette.js"></script><link rel="stylesheet" href="/assets/site.css">
-<script defer src="/assets/site.js"></script></head><body class="{kind}">
+<script src="/assets/palette.js"></script><link rel="stylesheet" href="{SITE_CSS}">
+<script defer src="{SITE_JS}"></script></head><body class="{kind}">
 {navigation("" if section == "Page" else section)}<main><div class="sky"><div class="mast">{mast}</div></div>
 <div class="wrap">{body}</div></main>
 <footer><span>© Huasushis</span><span>建于乙巳年岁除</span>
@@ -65,8 +75,10 @@ def page(title, path, mast, body, *, meta="", kind="", record=None, description=
 </body></html>"""
 
 
-def post_card(post, flags=""):
+def post_card(post, flags="", *, chapter=None):
     name = e(post.get("packTitle") or SECTIONS[post["section"]][0])
+    if chapter:
+        name = f"第 {chapter} 章"
     stamp = post["date"][:10]
     draft = ' · 草稿' if post.get("draft") else ''
     pin = icon("bookmark") if post.get("pinned") and not post.get("pack") else ""
@@ -103,7 +115,7 @@ def archive_card(post, eager=False, show_section=False):
 {picture(post, eager)}<div><time>{post['date'][:10]}</time>{label}<h3>{e(post['title'])}</h3>{excerpt}{icon("arrow-right")}</div></a>"""
 
 
-def reading_list(subset, number, picks=None):
+def reading_list(subset, number, picks=None, *, has_series=False):
     if not subset:
         return '<p>暂无文章</p>'
     first = number == 1
@@ -124,16 +136,17 @@ def reading_list(subset, number, picks=None):
     rows.extend(post_card(p, " selected extra") for p in picks if p not in subset)
     variant = "first-page" if first else "past-page"
     heading = "最近发布" if first else "往期文章"
-    title = f'<div class="strip issue"><h2>{heading}</h2><a class="action" href="/Topics/">{icon("hashtag")}按分类</a></div>'
+    browse = series_link() if has_series else ""
+    title = f'<div class="strip issue"><h2>{heading}</h2>{browse}<a class="action" href="/Topics/">{icon("hashtag")}按分类</a></div>'
     if picks:
         variant += " split"
         title += f'<div class="strip selected-title"><h2>{icon("bookmark")} 选读</h2></div>'
     return f'<div class="posts timeline {variant}">{title}{"".join(rows)}</div>'
 
 
-def feed(posts, number, size, picks):
+def feed(posts, number, size, picks, *, has_series=False):
     start = (number - 1) * size
-    listing = reading_list(posts[start:start + size], number, picks if number == 1 else [])
+    listing = reading_list(posts[start:start + size], number, picks if number == 1 else [], has_series=has_series)
     pages = (len(posts) + size - 1) // size
     if pages <= 1:
         return listing
@@ -165,25 +178,94 @@ def directory(groups, manifest):
     return '<div class="posts">' + "".join(rows) + '</div>' if rows else '<p>暂无归档</p>'
 
 
-def render_indexes(site, posts, archive, manifest):
-    # A draft-only pack or the last page can disappear between two incremental builds.
+def series_link(label="系列"):
+    return f'<a class="action" href="/Series/">{icon("book-open")}{label}</a>'
+
+
+def series_directory(groups):
+    rows = []
+    for slug, group in groups.items():
+        entries = group["entries"]
+        mode = "分章" if group["mode"] == "book" else "专题"
+        photos = "".join(islice((picture(p) for p in entries if p.get("cover")), 3))
+        detail = f'<p>{e(group["description"])}</p>' if group.get("description") else ""
+        rows.append(f"""<a class="post pack" href="/Series/{slug}/">
+<div class="post-meta"><time>{years(entries)}</time><strong>{mode} · {len(entries)} 篇</strong></div>
+<div class="summary"><h2>{e(group["title"])} {icon("arrow-right")}</h2>{detail}</div>
+<div class="samples">{photos}</div></a>""")
+    return '<div class="posts">' + "".join(rows) + '</div>'
+
+
+def render_series(groups, save):
+    if not groups:
+        return
+    save("Series", "系列", "<h1>系列</h1>", series_directory(groups),
+         description=f'{SITE_NAME}的系列文章。{listed(list(groups.values()))}。',
+         noindex=all(group["preview_only"] for group in groups.values()))
+    for slug, group in groups.items():
+        entries = group["entries"]
+        title = group["title"]
+        book = group["mode"] == "book"
+        detail = group.get("description") or ""
+        mast = f'<h1>{e(title)}</h1>' + (f'<p>{e(detail)}</p>' if detail else "")
+        count = f"共 {len(entries)} 章" if book else f"{len(entries)} 篇 · 最新在前"
+        bar = f"""<div class="choices">{series_link("全部系列")}<span>{count}</span>
+<a class="action" href="/Search/?scope=series-{slug}">{icon("magnifying-glass")}搜本系列</a></div>"""
+        if book:
+            items = "".join(post_card(p, chapter=i) for i, p in enumerate(entries, 1))
+            body = f'<div class="posts chapters">{items}</div>'
+        elif any(p.get("cover") for p in entries):
+            items = "".join(archive_card(p, i < 3) for i, p in enumerate(entries))
+            body = f'<div class="grid">{items}</div>'
+        else:
+            body = collection(entries)
+        save("Series/" + slug, title, mast, bar + body,
+             description=detail or f"{title}，{count}。{listed(entries)}。",
+             noindex=group["preview_only"])
+
+
+def series_navigation(post):
+    links, pagers = [], []
+    for item in post.get("series", []):
+        path, title = f'/Series/{item["slug"]}/', e(item["title"])
+        chapter = item.get("chapter")
+        progress = f' · 第 {chapter} 章' if chapter else ""
+        links.append(f'<a href="{path}">{icon("book-open")}{title}{progress}</a>')
+        if not chapter:
+            continue
+        controls = []
+        if "prev" in item:
+            prev = item["prev"]
+            controls.append(f'<a class="action" href="{e(prev["url"])}" title="{e(prev["title"])}">{icon("arrow-left")}上一章</a>')
+        controls.append(f'<a class="action" href="{path}" aria-label="{title}目录">{icon("list")}{chapter} / {item["total"]}</a>')
+        if "next" in item:
+            nxt = item["next"]
+            controls.append(f'<a class="action" href="{e(nxt["url"])}" title="{e(nxt["title"])}">下一章{icon("arrow-right")}</a>')
+        pagers.append(f'<div class="pager chapter-links" role="navigation" aria-label="{title}">{"".join(controls)}</div>')
+    return "".join(links), "".join(pagers)
+
+
+def render_indexes(site, posts, archive, manifest, series):
+    # A series, draft-only pack or last page can disappear between incremental builds.
     # Remove only the index files this renderer marked, never the archived articles.
-    for pattern in ("Page/*/index.html", "Archive/*/index.html", "Photos/index.html", "Photos/*/index.html"):
+    for pattern in ("Page/*/index.html", "Archive/*/index.html", "Series/index.html", "Series/*/index.html",
+                    "Photos/index.html", "Photos/*/index.html"):
         for previous in site.glob(pattern):
             if previous.is_file() and not previous.is_symlink() and previous.resolve().is_relative_to(site.resolve()):
                 with previous.open(encoding="utf-8") as handle:
                     if '<meta name="generated-index"' in handle.read(800):
                         previous.unlink()
 
-    def save(key, title, mast, body, kind="", description=""):
+    def save(key, title, mast, body, kind="", description="", noindex=False):
         marker = ""
-        if key.startswith(("Page/", "Archive/")):
+        if key == "Series" or key.startswith(("Page/", "Archive/", "Series/")):
             marker = '<meta name="generated-index" content="catalog">'
         target = site / key / "index.html"
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(page(title, f"/{key}/" if key else "/", mast, body,
-                               description=description, marker=marker, kind=kind), encoding="utf-8")
+                               description=description, marker=marker, kind=kind, noindex=noindex), encoding="utf-8")
 
+    render_series(series, save)
     entries = [p for p in posts + archive if p.get("pack") and not p.get("packAbout")]
     entries.sort(key=lambda p: datetime.fromisoformat(p["date"].replace("Z", "+00:00")), reverse=True)
     groups = {}
@@ -203,10 +285,11 @@ def render_indexes(site, posts, archive, manifest):
         title = SITE_NAME if number == 1 else f"第 {number} 页"
         current = ordered[(number - 1) * size:number * size]
         summary = "" if number == 1 else f"{SITE_NAME}往期文章第 {number} 页。{listed(current)}。"
-        save(key, title, intro, feed(ordered, number, size, picks), "home", summary)
+        save(key, title, intro, feed(ordered, number, size, picks, has_series=bool(series)), "home", summary)
     for section in ("Blog","Muse"):
         title = SECTIONS[section][0]
-        save(section, title, f'<h1>{title}</h1>', collection([p for p in posts if p["section"] == section]))
+        mast = f'<h1>{title}</h1>' + (f'<p>{series_link()}</p>' if series else "")
+        save(section, title, mast, collection([p for p in posts if p["section"] == section]))
     topics = sorted({p["category"] for p in posts} | {t for p in posts for t in p["tags"]})
     shortcuts, topics_html = [], []
     for i, topic in enumerate(topics):
@@ -232,6 +315,9 @@ def render_indexes(site, posts, archive, manifest):
              description=f"{title}归档，{years(entries)} 年，共 {len(entries)} 篇。{listed(entries)}。")
     options = ''.join(f'<option value="{k}">{SECTIONS[k][0]}</option>' for k in ["Blog","Muse","Archive"])
     options += ''.join(f'<option value="pack-{slug}">↳ {e(manifest[slug]["title"])}</option>' for slug in groups)
+    if series:
+        scopes = ''.join(f'<option value="series-{slug}">{e(item["title"])}</option>' for slug, item in series.items())
+        options += f'<optgroup label="系列">{scopes}</optgroup>'
     save("Search", "搜索", "<h1>搜索</h1>", f"""<div class="search surface"><div class="field">
 {icon("magnifying-glass")}<input id="query" type="text" role="searchbox" autocomplete="off" aria-label="搜索全文" placeholder="搜索标题或正文">
 {button("xmark","清除搜索",'id="clear"')}<select id="scope" aria-label="搜索范围"><option value="">全部</option>{options}</select></div>
@@ -267,6 +353,7 @@ def render_reader(source, path, record=None):
     meta = ''.join(map(str, soup.select('head script[src*="/mathjax/"]')))
     meta += '<script defer src="/assets/reading.js"></script><script defer src="/assets/photo.js"></script>'
     mast = ""
+    series_footer = ""
     if record:
         title = record["title"]
         stamp = record["date"]
@@ -280,7 +367,8 @@ def render_reader(source, path, record=None):
         if record.get("pack"):
             parent = f'/Archive/{record["pack"]}/'
             category = e(record["packTitle"])
-        mast = f'<h1>{e(title)}</h1><div class="byline"><a href="{parent}">{icon("folder-open")}{category}</a><span>{icon("calendar-days")}{clock}</span></div>'
+        series_links, series_footer = series_navigation(record)
+        mast = f'<h1>{e(title)}</h1><div class="byline"><a href="{parent}">{icon("folder-open")}{category}</a><span>{icon("calendar-days")}{clock}</span>{series_links}</div>'
         if record.get("draft"):
             mast += '<span class="draft-banner">草稿预览</span>'
         if record.get("cover"):
@@ -294,7 +382,7 @@ def render_reader(source, path, record=None):
     if not archived and 'marginnote' in content:
         meta += '<noscript><style>.paper article .marginnote[id]{display:block;position:static;width:auto;margin-top:1em}</style></noscript>'
     notes = ' has-sidenotes' if 'marginnote' in content else ''
-    return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article></div>',meta=meta,kind="reader",record=record)
+    return page(title,path,mast,f'<div class="paper surface{notes}"><article>{content}</article>{series_footer}</div>',meta=meta,kind="reader",record=record)
 
 
 def render_legacy(site, archive, aliases):

@@ -122,7 +122,9 @@ main,footer { width:min(var(--max),calc(100% - 2 * var(--gutter))); margin-inlin
 .post.surface .summary p { margin-top:3px }
 .timeline { border:0 }
 .timeline .strip { border-bottom:1px solid var(--edge); padding-bottom:14px; margin-bottom:0; min-height:47px }
-.timeline .issue .action { margin-left:auto }
+.timeline .issue .action:first-of-type,.choices span+.action { margin-left:auto }
+.chapters { border-top:0 }
+.chapter-links { flex-wrap:wrap; gap:8px }
 .timeline .selected-title { display:none }
 @media (max-width:860px) { .timeline .extra { display:none } }
 @media (min-width:861px) {
@@ -165,6 +167,7 @@ footer span+span { margin-right:auto }
 .field { padding:5px 10px 5px 16px; border:1px solid var(--edge); background:var(--canvas); border-radius:6px }
 .field:focus-within { border-color:var(--teal) }
 .field input { width:100%; min-width:0 }
+#scope { max-width:45%; text-overflow:ellipsis }
 .field input:focus { outline:none }
 .field select { appearance:none; background:var(--paper) url(/assets/icons/chevron-down.svg) no-repeat right 10px center/13px; padding:9px 30px 9px 10px; border-radius:9px; border:1px solid var(--edge) }
 #search-status { margin:14px 0; color:var(--muted) }
@@ -316,7 +319,9 @@ article .note-sheet a.note-source { display:block; line-height:1.45; text-decora
   .wrap>section { margin-top:20px }
   .grid { grid-template-columns:minmax(0,1fr) }
   .choices { gap:8px }
-  .choices select+.action { margin-left:0 }
+  .choices select+.action,.choices span+.action { margin-left:0 }
+  .choices>span { font-size:.85rem }
+  .chapter-links .action { padding-inline:7px }
   .choices select { max-width:132px }
   .field { padding:5px; gap:5px }
   .field>.icon { display:none }

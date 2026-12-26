@@ -1,0 +1,19 @@
+oi-travels:
+  title: 竞赛游记
+  mode: book
+  draft: true
+  articles:
+    - /Archive/high-school/2023/2023 CSP-S 游记：勇往直前/
+    - /Archive/high-school/2023/NOIP2023 游记：未来可期/
+    - /Archive/high-school/2024/2024 PKUWC & WC 游记：披荆斩棘/
+    - /Archive/high-school/2024/2024 省选游记：穿越迷雾/
+
+oi-solutions:
+  title: OI 题解
+  mode: topic
+  draft: true
+  articles:
+    - /Archive/high-school/2023/洛谷P3369【模板】普通平衡树/
+    - /Archive/high-school/2023/P1316 Mivik 写书 题解/
+    - /Archive/high-school/2023/2017 山东一轮集训 Day4」棋盘 题解/
+    - /Archive/high-school/2023/「APIO2016」划艇 题解/
